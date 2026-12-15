@@ -145,7 +145,11 @@ export async function updateOwnProfileAction(
     };
   }
 
+  revalidatePath('/profile');
   revalidatePath('/employee/profile');
   revalidatePath('/employee');
+  revalidatePath('/reviewer');
+  revalidatePath('/admin');
+  revalidatePath('/management');
   return { ok: true, message: 'Preferensi profil berhasil disimpan.' };
 }

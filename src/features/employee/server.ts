@@ -1,4 +1,8 @@
+import { z } from 'zod';
+
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+const uuidSchema = z.string().uuid();
 
 export interface CampaignRow {
   id: string;
@@ -41,9 +45,24 @@ export interface ActivityOption {
   }>;
 }
 
+export interface SubmissionPointRuleSummary {
+  id: string;
+  rule_name: string;
+  base_points: number;
+  max_points: number;
+  scoring_mode: 'fixed' | 'tiered_placeholder' | 'manual_bounded';
+  rule_type?: string | null;
+  rounding_mode?: string | null;
+  max_claim_quantity?: number | null;
+  rule_config?: Record<string, unknown> | null;
+  is_placeholder_demo: boolean;
+  is_active: boolean;
+}
+
 export interface SubmissionRow {
   id: string;
   campaign_id: string;
+  point_rule_id?: string | null;
   title: string;
   description: string;
   occurred_at: string;
@@ -54,11 +73,31 @@ export interface SubmissionRow {
   submitted_at: string | null;
   reviewed_at: string | null;
   created_at: string;
-  campaigns: { title: string } | Array<{ title: string }> | null;
-  activities:
-    | { name: string; categories: { name: string } | Array<{ name: string }> | null }
-    | Array<{ name: string; categories: { name: string } | Array<{ name: string }> | null }>
+  campaigns:
+    | { id?: string; title: string; status?: string }
+    | Array<{ id?: string; title: string; status?: string }>
     | null;
+  activities:
+    | {
+        id?: string;
+        name: string;
+        requires_attachment?: boolean;
+        categories:
+          | { id?: string; code?: string; name: string }
+          | Array<{ id?: string; code?: string; name: string }>
+          | null;
+      }
+    | Array<{
+        id?: string;
+        name: string;
+        requires_attachment?: boolean;
+        categories:
+          | { id?: string; code?: string; name: string }
+          | Array<{ id?: string; code?: string; name: string }>
+          | null;
+      }>
+    | null;
+  point_rules?: SubmissionPointRuleSummary | SubmissionPointRuleSummary[] | null;
   submission_reviews: Array<{
     decision: string;
     points_decided: number | null;
@@ -116,6 +155,9 @@ export async function getEmployeeCampaigns(): Promise<{
 export async function getEmployeeCampaign(
   id: string,
 ): Promise<{ data: CampaignRow | null; error: string | null }> {
+  if (!uuidSchema.safeParse(id).success) {
+    return { data: null, error: null };
+  }
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('campaigns')
@@ -124,7 +166,10 @@ export async function getEmployeeCampaign(
     )
     .eq('id', id)
     .maybeSingle();
-  return { data: data as CampaignRow | null, error: error?.message ?? null };
+  return {
+    data: data as CampaignRow | null,
+    error: error ? 'Data kompetisi tidak dapat dimuat.' : null,
+  };
 }
 
 export async function getSubmissionOptions(
@@ -153,10 +198,7 @@ export async function getSubmissionOptions(
     return {
       campaigns: [],
       activities: [],
-      error:
-        campaignResult.error?.message ??
-        activityResult.error?.message ??
-        'Data kampanye tidak dapat dimuat.',
+      error: 'Data kompetisi dan aktivitas tidak dapat dimuat.',
     };
   }
 
@@ -178,35 +220,48 @@ export async function getSubmissionOptions(
 }
 
 export async function getEmployeeSubmissions(
+  userId: string,
   status?: string,
 ): Promise<{ data: SubmissionRow[]; error: string | null }> {
   const supabase = await createSupabaseServerClient();
   let query = supabase
     .from('submissions')
     .select(
-      'id, campaign_id, title, description, occurred_at, declared_metric_value, claimed_points, awarded_points, status, submitted_at, reviewed_at, created_at, campaigns(title), activities(name, categories(name)), submission_reviews(decision, points_decided, notes, created_at)',
+      'id, campaign_id, point_rule_id, title, description, occurred_at, declared_metric_value, claimed_points, awarded_points, status, submitted_at, reviewed_at, created_at, campaigns(id, title, status), activities(id, name, requires_attachment, categories(id, code, name)), point_rules(id, rule_name, base_points, max_points, scoring_mode, rule_type, rounding_mode, max_claim_quantity, rule_config, is_placeholder_demo, is_active), submission_reviews(decision, points_decided, notes, created_at)',
     )
+    .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(100);
   if (status && status !== 'all') {
     query = query.eq('status', status);
   }
   const { data, error } = await query;
-  return { data: (data ?? []) as SubmissionRow[], error: error?.message ?? null };
+  return {
+    data: (data ?? []) as SubmissionRow[],
+    error: error ? 'Riwayat pengajuan belum dapat dimuat.' : null,
+  };
 }
 
 export async function getEmployeeSubmission(
   id: string,
+  userId: string,
 ): Promise<{ data: SubmissionRow | null; error: string | null }> {
+  if (!uuidSchema.safeParse(id).success) {
+    return { data: null, error: null };
+  }
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('submissions')
     .select(
-      'id, campaign_id, title, description, occurred_at, declared_metric_value, claimed_points, awarded_points, status, submitted_at, reviewed_at, created_at, campaigns(title), activities(name, categories(name)), submission_reviews(decision, points_decided, notes, created_at)',
+      'id, campaign_id, point_rule_id, title, description, occurred_at, declared_metric_value, claimed_points, awarded_points, status, submitted_at, reviewed_at, created_at, campaigns(id, title, status), activities(id, name, requires_attachment, categories(id, code, name)), point_rules(id, rule_name, base_points, max_points, scoring_mode, rule_type, rounding_mode, max_claim_quantity, rule_config, is_placeholder_demo, is_active), submission_reviews(decision, points_decided, notes, created_at)',
     )
     .eq('id', id)
+    .eq('user_id', userId)
     .maybeSingle();
-  return { data: data as SubmissionRow | null, error: error?.message ?? null };
+  return {
+    data: data as SubmissionRow | null,
+    error: error ? 'Detail pengajuan belum dapat dimuat.' : null,
+  };
 }
 
 export async function getEmployeeLedger(
@@ -220,6 +275,30 @@ export async function getEmployeeLedger(
     .order('created_at', { ascending: false })
     .limit(50);
   return { data: (data ?? []) as LedgerRow[], error: error?.message ?? null };
+}
+
+export async function getEmployeeVerifiedBalance(
+  userId: string,
+): Promise<{ totalPoints: number; byCampaign: Record<string, number>; error: string | null }> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('v_user_point_balances')
+    .select('campaign_id, total_points')
+    .eq('user_id', userId);
+  const byCampaign: Record<string, number> = {};
+  const totalPoints = (data ?? []).reduce((sum, row) => {
+    const item = row as { campaign_id?: string | null; total_points?: number | null };
+    const pts = Number(item.total_points ?? 0);
+    if (item.campaign_id) {
+      byCampaign[item.campaign_id] = (byCampaign[item.campaign_id] ?? 0) + pts;
+    }
+    return sum + pts;
+  }, 0);
+  return {
+    totalPoints,
+    byCampaign,
+    error: error ? 'Saldo poin terverifikasi belum dapat dimuat.' : null,
+  };
 }
 
 export async function getEmployeeNotifications(
@@ -237,6 +316,7 @@ export async function getEmployeeNotifications(
 
 export async function getLeaderboardData(options?: {
   campaignId?: string;
+  campaignStatus?: string;
   regionId?: string;
   categoryId?: string;
 }): Promise<{
@@ -247,13 +327,26 @@ export async function getLeaderboardData(options?: {
   error: string | null;
 }> {
   const supabase = await createSupabaseServerClient();
-  const scopeType: 'master_overall' | 'regional' | 'category' = options?.categoryId
+  const safeCampaignId =
+    options?.campaignId && uuidSchema.safeParse(options.campaignId).success
+      ? options.campaignId
+      : undefined;
+  const safeRegionId =
+    options?.regionId && uuidSchema.safeParse(options.regionId).success
+      ? options.regionId
+      : undefined;
+  const safeCategoryId =
+    options?.categoryId && uuidSchema.safeParse(options.categoryId).success
+      ? options.categoryId
+      : undefined;
+
+  const scopeType: 'master_overall' | 'regional' | 'category' = safeCategoryId
     ? 'category'
-    : options?.regionId
+    : safeRegionId
       ? 'regional'
       : 'master_overall';
 
-  const [catResult, regionResult, rpcResult] = await Promise.all([
+  const [catResult, regionResult, rpcResult, campaignStatusResult] = await Promise.all([
     supabase
       .from('categories')
       .select('id, code, name')
@@ -262,19 +355,24 @@ export async function getLeaderboardData(options?: {
       .order('display_order'),
     supabase.from('regions').select('id, name').eq('is_active', true).order('name'),
     supabase.rpc('get_campaign_leaderboard', {
-      p_campaign_id: options?.campaignId || null,
+      p_campaign_id: safeCampaignId ?? null,
       p_scope_type: scopeType,
-      p_region_id: options?.regionId || null,
-      p_category_id: options?.categoryId || null,
+      p_region_id: safeRegionId ?? null,
+      p_category_id: safeCategoryId ?? null,
     }),
+    safeCampaignId && !options?.campaignStatus
+      ? supabase.from('campaigns').select('status').eq('id', safeCampaignId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  const effectiveStatus = options?.campaignStatus ?? campaignStatusResult.data?.status;
 
   if (!rpcResult.error && Array.isArray(rpcResult.data)) {
     return {
       entries: rpcResult.data as LeaderboardEntry[],
       categories: catResult.data ?? [],
       regions: regionResult.data ?? [],
-      source: 'live_ledger',
+      source: effectiveStatus === 'finalized' ? 'snapshot' : 'live_ledger',
       error: null,
     };
   }
@@ -289,9 +387,9 @@ export async function getLeaderboardData(options?: {
     .order('rank_position', { ascending: true })
     .limit(100);
 
-  if (options?.campaignId) snapshotQuery = snapshotQuery.eq('campaign_id', options.campaignId);
-  if (options?.regionId) snapshotQuery = snapshotQuery.eq('region_id', options.regionId);
-  if (options?.categoryId) snapshotQuery = snapshotQuery.eq('category_id', options.categoryId);
+  if (safeCampaignId) snapshotQuery = snapshotQuery.eq('campaign_id', safeCampaignId);
+  if (safeRegionId) snapshotQuery = snapshotQuery.eq('region_id', safeRegionId);
+  if (safeCategoryId) snapshotQuery = snapshotQuery.eq('category_id', safeCategoryId);
 
   const snapshotResult = await snapshotQuery;
   const fallbackEntries: LeaderboardEntry[] = (snapshotResult.data ?? []).map((row) => {
@@ -315,21 +413,31 @@ export async function getLeaderboardData(options?: {
     categories: catResult.data ?? [],
     regions: regionResult.data ?? [],
     source: 'snapshot',
-    error: snapshotResult.error?.message ?? rpcResult.error?.message ?? null,
+    error:
+      snapshotResult.error || rpcResult.error ? 'Peringkat klasemen belum dapat dimuat.' : null,
   };
 }
 
+export interface RewardCatalogItem {
+  id: string;
+  campaign_id: string | null;
+  code: string;
+  title: string;
+  description: string;
+  reward_type: string;
+  min_points_required: number | null;
+  max_rank_required?: number | null;
+  requires_finalized_campaign?: boolean;
+  quota: number | null;
+  is_placeholder_demo: boolean;
+  campaigns?:
+    | { id: string; title: string; status: string; starts_at: string; ends_at: string }
+    | Array<{ id: string; title: string; status: string; starts_at: string; ends_at: string }>
+    | null;
+}
+
 export async function getRewards(userId: string): Promise<{
-  rewards: Array<{
-    id: string;
-    code: string;
-    title: string;
-    description: string;
-    reward_type: string;
-    min_points_required: number | null;
-    quota: number | null;
-    is_placeholder_demo: boolean;
-  }>;
+  rewards: RewardCatalogItem[];
   awards: Array<{
     reward_id: string;
     status: string;
@@ -343,14 +451,15 @@ export async function getRewards(userId: string): Promise<{
     supabase
       .from('rewards')
       .select(
-        'id, code, title, description, reward_type, min_points_required, quota, is_placeholder_demo, is_active',
+        'id, campaign_id, code, title, description, reward_type, min_points_required, max_rank_required, requires_finalized_campaign, quota, is_placeholder_demo, is_active, campaigns(id, title, status, starts_at, ends_at)',
       )
       .eq('is_active', true)
       .order('min_points_required', { ascending: true }),
     supabase
       .from('reward_awards')
       .select('reward_id, status, awarded_at, notes')
-      .eq('user_id', userId),
+      .eq('user_id', userId)
+      .order('awarded_at', { ascending: false }),
   ]);
 
   if (rewardRes.error) {
@@ -358,8 +467,106 @@ export async function getRewards(userId: string): Promise<{
   }
 
   return {
-    rewards: rewardRes.data ?? [],
+    rewards: (rewardRes.data ?? []) as RewardCatalogItem[],
     awards: awardRes.data ?? [],
     error: awardRes.error?.message ?? null,
+  };
+}
+
+export interface CompetitionCategoryRow {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  display_order: number;
+}
+
+export async function getCompetitionCatalog(userId: string): Promise<{
+  campaigns: CampaignRow[];
+  categories: CompetitionCategoryRow[];
+  activities: ActivityOption[];
+  rewards: RewardCatalogItem[];
+  awards: Array<{ reward_id: string; status: string; awarded_at: string; notes: string }>;
+  enrolledCampaignIds: string[];
+  serverNowMs: number;
+  error: string | null;
+}> {
+  const supabase = await createSupabaseServerClient();
+  const [campaignRes, categoryRes, activityRes, rewardRes, awardRes, enrollmentRes] =
+    await Promise.all([
+      supabase
+        .from('campaigns')
+        .select(
+          'id, code, title, description, status, starts_at, ends_at, submission_deadline_at, review_deadline_at, eligibility_mode, is_placeholder_demo',
+        )
+        .in('status', ['active', 'closed', 'finalized'])
+        .order('starts_at', { ascending: false }),
+      supabase
+        .from('categories')
+        .select('id, code, name, description, display_order')
+        .eq('is_active', true)
+        .eq('is_submittable', true)
+        .order('display_order'),
+      supabase
+        .from('activities')
+        .select(
+          'id, campaign_id, category_id, code, name, description, requires_attachment, categories(id, code, name, is_submittable), point_rules(id, rule_name, base_points, max_points, scoring_mode, rule_type, rounding_mode, max_claim_quantity, rule_config, is_placeholder_demo, is_active)',
+        )
+        .eq('is_active', true),
+      supabase
+        .from('rewards')
+        .select(
+          'id, campaign_id, code, title, description, reward_type, min_points_required, max_rank_required, requires_finalized_campaign, quota, is_placeholder_demo, campaigns(id, title, status, starts_at, ends_at)',
+        )
+        .eq('is_active', true)
+        .order('min_points_required', { ascending: true }),
+      supabase
+        .from('reward_awards')
+        .select('reward_id, status, awarded_at, notes')
+        .eq('user_id', userId)
+        .order('awarded_at', { ascending: false }),
+      supabase
+        .from('campaign_participants')
+        .select('campaign_id, eligibility_status')
+        .eq('user_id', userId)
+        .eq('eligibility_status', 'eligible'),
+    ]);
+
+  const firstError =
+    campaignRes.error?.message ??
+    categoryRes.error?.message ??
+    activityRes.error?.message ??
+    rewardRes.error?.message ??
+    awardRes.error?.message ??
+    enrollmentRes.error?.message ??
+    null;
+
+  const categories = ((categoryRes.data ?? []) as CompetitionCategoryRow[]).filter(
+    (cat) => cat.code !== 'MASTER_LEADERBOARD',
+  );
+
+  const activities = ((activityRes.data ?? []) as ActivityOption[])
+    .filter((activity) => {
+      const cat = Array.isArray(activity.categories) ? activity.categories[0] : activity.categories;
+      return cat?.is_submittable !== false && cat?.code !== 'MASTER_LEADERBOARD';
+    })
+    .map((activity) => ({
+      ...activity,
+      point_rules: activity.point_rules.filter((rule) => rule.is_active),
+    }));
+
+  const enrolledCampaignIds = (enrollmentRes.data ?? []).map(
+    (row) => (row as { campaign_id: string }).campaign_id,
+  );
+
+  return {
+    campaigns: (campaignRes.data ?? []) as CampaignRow[],
+    categories,
+    activities,
+    rewards: (rewardRes.data ?? []) as RewardCatalogItem[],
+    awards: awardRes.data ?? [],
+    enrolledCampaignIds,
+    serverNowMs: Date.now(),
+    error: firstError,
   };
 }

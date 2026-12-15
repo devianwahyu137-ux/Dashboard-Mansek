@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 
 import {
   type AuthorizedUser,
@@ -44,75 +45,77 @@ function extractRelationField<T extends Record<string, string>>(
   return relation[field] ?? null;
 }
 
-export async function getSessionUser(): Promise<AuthorizedUser | null> {
-  try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user: authUser },
-      error: authError,
-    } = await supabase.auth.getUser();
+export const getSessionUser = cache(
+  async function getSessionUser(): Promise<AuthorizedUser | null> {
+    try {
+      const supabase = await createSupabaseServerClient();
+      const {
+        data: { user: authUser },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (authError || !authUser) {
-      return null;
-    }
-
-    const { data: profileData, error: profileError } = await supabase
-      .from('profiles')
-      .select(
-        'id, employee_code, full_name, email, region_id, team_id, preferred_locale, status, regions(name), teams(name)',
-      )
-      .eq('id', authUser.id)
-      .maybeSingle<RawProfileRow>();
-
-    if (profileError || !profileData || profileData.status !== 'active') {
-      return null;
-    }
-
-    const { data: userRolesData, error: rolesError } = await supabase
-      .from('user_roles')
-      .select('region_id, team_id, roles(code)')
-      .eq('user_id', authUser.id)
-      .eq('is_active', true)
-      .returns<RawUserRoleRow[]>();
-
-    if (rolesError || !userRolesData) {
-      return null;
-    }
-
-    const roles: ScopedRoleAssignment[] = [];
-    for (const row of userRolesData) {
-      const code = extractRelationField(row.roles, 'code');
-      if (code && isRoleCode(code)) {
-        roles.push({
-          roleCode: code,
-          regionId: row.region_id,
-          teamId: row.team_id,
-        });
+      if (authError || !authUser) {
+        return null;
       }
-    }
 
-    if (roles.length === 0) {
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select(
+          'id, employee_code, full_name, email, region_id, team_id, preferred_locale, status, regions(name), teams(name)',
+        )
+        .eq('id', authUser.id)
+        .maybeSingle<RawProfileRow>();
+
+      if (profileError || !profileData || profileData.status !== 'active') {
+        return null;
+      }
+
+      const { data: userRolesData, error: rolesError } = await supabase
+        .from('user_roles')
+        .select('region_id, team_id, roles(code)')
+        .eq('user_id', authUser.id)
+        .eq('is_active', true)
+        .returns<RawUserRoleRow[]>();
+
+      if (rolesError || !userRolesData) {
+        return null;
+      }
+
+      const roles: ScopedRoleAssignment[] = [];
+      for (const row of userRolesData) {
+        const code = extractRelationField(row.roles, 'code');
+        if (code && isRoleCode(code)) {
+          roles.push({
+            roleCode: code,
+            regionId: row.region_id,
+            teamId: row.team_id,
+          });
+        }
+      }
+
+      if (roles.length === 0) {
+        return null;
+      }
+
+      return {
+        id: profileData.id,
+        email: profileData.email,
+        fullName: profileData.full_name,
+        employeeCode: profileData.employee_code,
+        regionId: profileData.region_id,
+        regionName: extractRelationField(profileData.regions, 'name'),
+        teamId: profileData.team_id,
+        teamName: extractRelationField(profileData.teams, 'name'),
+        preferredLocale: profileData.preferred_locale === 'en-US' ? 'en-US' : 'id-ID',
+        status: profileData.status,
+        roles,
+      };
+    } catch {
+      // Fail closed if Supabase is unconfigured or unreachable during session validation.
       return null;
     }
-
-    return {
-      id: profileData.id,
-      email: profileData.email,
-      fullName: profileData.full_name,
-      employeeCode: profileData.employee_code,
-      regionId: profileData.region_id,
-      regionName: extractRelationField(profileData.regions, 'name'),
-      teamId: profileData.team_id,
-      teamName: extractRelationField(profileData.teams, 'name'),
-      preferredLocale: profileData.preferred_locale === 'en-US' ? 'en-US' : 'id-ID',
-      status: profileData.status,
-      roles,
-    };
-  } catch {
-    // Fail closed if Supabase is unconfigured or unreachable during session validation.
-    return null;
-  }
-}
+  },
+);
 
 export async function requireSessionUser(): Promise<AuthorizedUser> {
   const user = await getSessionUser();

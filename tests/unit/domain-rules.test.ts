@@ -5,7 +5,7 @@ import { isCategorySubmittable } from '@/features/campaigns/contracts';
 import { computeReversalDelta, sumLedgerPoints } from '@/features/ledger/contracts';
 import { reviewDecisionSchema } from '@/features/reviews/contracts';
 import { canTransitionSubmissionStatus } from '@/features/submissions/contracts';
-import { computeEstimatedPoints } from '@/features/submissions/scoring';
+import { computeEstimatedPoints, getActivityFormFieldMeta } from '@/features/submissions/scoring';
 
 describe('domain contracts and validation rules', () => {
   it('blocks direct submissions to Master Leaderboard or inactive categories', () => {
@@ -74,7 +74,21 @@ describe('domain contracts and validation rules', () => {
   it('computes safe rule-based estimated points across rule types and caps', () => {
     expect(
       computeEstimatedPoints({ base_points: 50, max_points: 200, rule_type: 'fixed' }, 5),
-    ).toEqual({ points: 50, exceedsMaxQuantity: false });
+    ).toEqual({ points: 50, exceedsMaxQuantity: false, insufficientMetric: false });
+
+    expect(
+      computeEstimatedPoints(
+        {
+          base_points: 0,
+          max_points: 300,
+          rule_type: 'points_per_quantity',
+          rounding_mode: 'floor',
+          max_claim_quantity: 10,
+          rule_config: { points_per_unit: 33.4 },
+        },
+        null,
+      ),
+    ).toEqual({ points: 0, exceedsMaxQuantity: false, insufficientMetric: true });
 
     expect(
       computeEstimatedPoints(
@@ -88,7 +102,7 @@ describe('domain contracts and validation rules', () => {
         },
         3,
       ),
-    ).toEqual({ points: 100, exceedsMaxQuantity: false });
+    ).toEqual({ points: 100, exceedsMaxQuantity: false, insufficientMetric: false });
 
     expect(
       computeEstimatedPoints(
@@ -106,6 +120,32 @@ describe('domain contracts and validation rules', () => {
         },
         12,
       ),
-    ).toEqual({ points: 500, exceedsMaxQuantity: true });
+    ).toEqual({ points: 500, exceedsMaxQuantity: true, insufficientMetric: false });
+  });
+
+  it('derives category-aware form metadata cleanly without mixing category examples', () => {
+    const trading = getActivityFormFieldMeta({
+      categoryCode: 'TRADING_SAHAM',
+      categoryName: 'Trading Saham',
+      rule: { base_points: 100, max_points: 500, rule_type: 'points_per_quantity' },
+    });
+    expect(trading.needsMetricInput).toBe(true);
+    expect(trading.titlePlaceholder.toLowerCase()).not.toContain('townhall');
+
+    const generalEvent = getActivityFormFieldMeta({
+      categoryCode: 'GENERAL_EVENT',
+      categoryName: 'General Event',
+      rule: { base_points: 50, max_points: 200, rule_type: 'fixed' },
+    });
+    expect(generalEvent.needsMetricInput).toBe(false);
+    expect(generalEvent.canAutoTitle).toBe(true);
+
+    const rating = getActivityFormFieldMeta({
+      categoryCode: 'RATING_RACING',
+      categoryName: 'Rating Racing',
+      rule: { base_points: 150, max_points: 600, rule_type: 'milestone' },
+    });
+    expect(rating.isRatingMetric).toBe(true);
+    expect(rating.metricLabel).toContain('Rating');
   });
 });

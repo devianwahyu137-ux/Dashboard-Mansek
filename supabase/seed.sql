@@ -335,6 +335,82 @@ INSERT INTO public.submissions (
     'submitted',
     '2026-12-11T06:00:00Z',
     NULL
+  ),
+  (
+    '90000000-0000-4000-8000-000000000004',
+    '50000000-0000-4000-8000-000000000001',
+    '70000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    '40000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000001',
+    'seed-sub-jabar-003-rev',
+    'Partisipasi Klinik Investasi Jabar (Demo Revisi)',
+    'Contoh pengajuan sintetis yang diminta perbaikan oleh supervisor.',
+    '2026-12-12T04:30:00Z',
+    1.00,
+    50,
+    0,
+    'submitted',
+    '2026-12-12T07:00:00Z',
+    NULL
+  ),
+  (
+    '90000000-0000-4000-8000-000000000005',
+    '50000000-0000-4000-8000-000000000001',
+    '70000000-0000-4000-8000-000000000001',
+    '80000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000003',
+    'seed-sub-kal-001-rej',
+    'Simulasi Laporan Trading Balikpapan (Demo Ditolak)',
+    'Contoh pengajuan sintetis berstatus ditolak; poin resmi tetap 0.',
+    '2026-12-11T05:00:00Z',
+    1.00,
+    100,
+    0,
+    'submitted',
+    '2026-12-11T08:00:00Z',
+    NULL
+  ),
+  (
+    '90000000-0000-4000-8000-000000000006',
+    '50000000-0000-4000-8000-000000000001',
+    '70000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    '40000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000002',
+    'seed-sub-jateng-002-rev',
+    'Kehadiran Event Regional Semarang (Demo Koreksi Poin)',
+    'Pengajuan sintetis disetujui lalu dikoreksi via pembalikan poin audit.',
+    '2026-12-12T02:00:00Z',
+    1.00,
+    50,
+    0,
+    'submitted',
+    '2026-12-12T04:00:00Z',
+    NULL
+  ),
+  (
+    '90000000-0000-4000-8000-000000000007',
+    '50000000-0000-4000-8000-000000000001',
+    '70000000-0000-4000-8000-000000000002',
+    '80000000-0000-4000-8000-000000000002',
+    '40000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000003',
+    'seed-sub-kal-002-pend',
+    'Edukasi Nasabah Kalimantan Q4 (Demo Menunggu)',
+    'Contoh pengajuan regional Kalimantan menunggu verifikasi; poin terverifikasi masih 0.',
+    '2026-12-13T03:00:00Z',
+    1.00,
+    50,
+    0,
+    'submitted',
+    '2026-12-13T05:00:00Z',
+    NULL
   )
 ON CONFLICT (id) DO NOTHING;
 
@@ -358,6 +434,33 @@ INSERT INTO public.submission_reviews (
     150,
     'Disetujui oleh admin demo untuk simulasi Jateng DIY.',
     'seed-rev-jateng-001'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000003',
+    '90000000-0000-4000-8000-000000000004',
+    '40000000-0000-4000-8000-000000000003',
+    'revision_requested',
+    NULL,
+    'Mohon lengkapi nama sesi dan referensi kegiatan regional Jabar pada deskripsi.',
+    'seed-rev-jabar-003'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000004',
+    '90000000-0000-4000-8000-000000000005',
+    '40000000-0000-4000-8000-000000000001',
+    'rejected',
+    0,
+    'Referensi internal belum memenuhi syarat demonstrasi Trading Saham.',
+    'seed-rev-kal-001'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000005',
+    '90000000-0000-4000-8000-000000000006',
+    '40000000-0000-4000-8000-000000000001',
+    'approved',
+    50,
+    'Disetujui awal sebelum simulasi koreksi pencatatan ganda.',
+    'seed-rev-jateng-002'
   )
 ON CONFLICT (id) DO NOTHING;
 
@@ -369,6 +472,21 @@ WHERE id = '90000000-0000-4000-8000-000000000001'
 UPDATE public.submissions
 SET status = 'approved', awarded_points = 150, reviewed_at = '2026-12-11T09:00:00Z'
 WHERE id = '90000000-0000-4000-8000-000000000003'
+  AND status = 'submitted';
+
+UPDATE public.submissions
+SET status = 'revision_requested', awarded_points = 0, reviewed_at = '2026-12-12T09:00:00Z'
+WHERE id = '90000000-0000-4000-8000-000000000004'
+  AND status = 'submitted';
+
+UPDATE public.submissions
+SET status = 'rejected', awarded_points = 0, reviewed_at = '2026-12-12T10:00:00Z'
+WHERE id = '90000000-0000-4000-8000-000000000005'
+  AND status = 'submitted';
+
+UPDATE public.submissions
+SET status = 'approved', awarded_points = 50, reviewed_at = '2026-12-12T06:00:00Z'
+WHERE id = '90000000-0000-4000-8000-000000000006'
   AND status = 'submitted';
 
 INSERT INTO public.point_ledger (
@@ -403,6 +521,36 @@ INSERT INTO public.point_ledger (
     'Demo award: Year-End Championship 2026 (Rating Racing)',
     NULL,
     'seed-ledger-jateng-001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'b0000000-0000-4000-8000-000000000003',
+    '40000000-0000-4000-8000-000000000005',
+    '50000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '60000000-0000-4000-8000-000000000002',
+    '90000000-0000-4000-8000-000000000006',
+    'a0000000-0000-4000-8000-000000000005',
+    'submission_award',
+    50,
+    'Demo award: Year-End Championship 2026 (General Event - sebelum koreksi)',
+    NULL,
+    'seed-ledger-jateng-002',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'b0000000-0000-4000-8000-000000000004',
+    '40000000-0000-4000-8000-000000000005',
+    '50000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '60000000-0000-4000-8000-000000000002',
+    '90000000-0000-4000-8000-000000000006',
+    NULL,
+    'reversal',
+    -50,
+    'Demo reversal: Koreksi pencatatan ganda event Jateng DIY (Simulasi Audit)',
+    'b0000000-0000-4000-8000-000000000003',
+    'seed-ledger-jateng-002-rev',
     '40000000-0000-4000-8000-000000000001'
   )
 ON CONFLICT (id) DO NOTHING;
@@ -445,16 +593,47 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.notifications (
   id, user_id, type, title, body, entity_type, entity_id, is_read
-) VALUES (
-  'e0000000-0000-4000-8000-000000000001',
-  '40000000-0000-4000-8000-000000000004',
-  'submission_approved',
-  'Pengajuan Pencapaian Disetujui (Demo)',
-  'Laporan simulasi trading Anda memperoleh 100 poin placeholder pada Year-End Championship 2026.',
-  'submission',
-  '90000000-0000-4000-8000-000000000001',
-  false
-)
+) VALUES
+  (
+    'e0000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000004',
+    'submission_approved',
+    'Pengajuan Pencapaian Disetujui (Demo)',
+    'Laporan simulasi trading Anda memperoleh 100 poin placeholder pada Year-End Championship 2026.',
+    'submission',
+    '90000000-0000-4000-8000-000000000001',
+    false
+  ),
+  (
+    'e0000000-0000-4000-8000-000000000002',
+    '40000000-0000-4000-8000-000000000004',
+    'revision_requested',
+    'Pengajuan Perlu Revisi (Demo)',
+    'Supervisor Jabar Juara meminta pelengkapan nama sesi pada pengajuan Klinik Investasi.',
+    'submission',
+    '90000000-0000-4000-8000-000000000004',
+    false
+  ),
+  (
+    'e0000000-0000-4000-8000-000000000003',
+    '40000000-0000-4000-8000-000000000006',
+    'submission_rejected',
+    'Pengajuan Ditolak (Demo)',
+    'Pengajuan Simulasi Trading Balikpapan belum memenuhi kriteria demonstrasi.',
+    'submission',
+    '90000000-0000-4000-8000-000000000005',
+    false
+  ),
+  (
+    'e0000000-0000-4000-8000-000000000004',
+    '40000000-0000-4000-8000-000000000005',
+    'ledger_reversed',
+    'Penyesuaian Poin Audit (Demo)',
+    'Entri event duplikat sebesar 50 poin telah dibalik (-50 poin) dalam simulasi audit.',
+    'point_ledger',
+    'b0000000-0000-4000-8000-000000000004',
+    false
+  )
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.leaderboard_snapshots (
@@ -468,16 +647,27 @@ ON CONFLICT ON CONSTRAINT uq_leaderboard_snapshots_entry DO NOTHING;
 
 INSERT INTO public.audit_logs (
   id, actor_id, actor_role, action, entity_type, entity_id, region_id, metadata
-) VALUES (
-  'f0000000-0000-4000-8000-000000000001',
-  '40000000-0000-4000-8000-000000000001',
-  'ADMIN',
-  'seed.initialized',
-  'campaign',
-  '50000000-0000-4000-8000-000000000001',
-  NULL,
-  '{"note":"Synthetic Phase 01 seed initialized","placeholderDemo":true}'::jsonb
-)
+) VALUES
+  (
+    'f0000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    'ADMIN',
+    'seed.initialized',
+    'campaign',
+    '50000000-0000-4000-8000-000000000001',
+    NULL,
+    '{"note":"Synthetic Phase 01 seed initialized","placeholderDemo":true}'::jsonb
+  ),
+  (
+    'f0000000-0000-4000-8000-000000000002',
+    '40000000-0000-4000-8000-000000000001',
+    'ADMIN',
+    'ledger.reversed',
+    'point_ledger',
+    'b0000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000002',
+    '{"delta":-50,"reverses":"b0000000-0000-4000-8000-000000000003","placeholderDemo":true}'::jsonb
+  )
 ON CONFLICT (id) DO NOTHING;
 
 COMMIT;

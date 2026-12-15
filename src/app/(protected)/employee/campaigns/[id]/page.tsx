@@ -1,43 +1,67 @@
+import { ArrowRight, CalendarClock, CheckCircle2, Gift, Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
 import { PageHeader } from '@/components/ui/page-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
-import { getEmployeeCampaign, getSubmissionOptions } from '@/features/employee/server';
-import { formatJakartaDateTime } from '@/lib/time/jakarta';
+import {
+  getCompetitionCatalog,
+  getEmployeeCampaign,
+  getSubmissionOptions,
+} from '@/features/employee/server';
+import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireWorkspaceAccess('/employee/campaigns');
+  const user = await requireWorkspaceAccess('/employee/campaigns');
   const { id } = await params;
-  const [campaignResult, options] = await Promise.all([
+  const [campaignResult, options, catalog] = await Promise.all([
     getEmployeeCampaign(id),
     getSubmissionOptions(id),
+    getCompetitionCatalog(user.id),
   ]);
 
   if (campaignResult.error || !campaignResult.data) {
     return (
-      <div
-        className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        role="alert"
-      >
-        Campaign tidak tersedia. {campaignResult.error ?? 'Tidak ditemukan.'}
-      </div>
+      <ContentContainer variant="focused" className="space-y-6">
+        <PageHeader
+          eyebrow="Detail Kompetisi"
+          breadcrumbs={[
+            { label: 'Beranda', href: '/employee' },
+            { label: 'Kompetisi', href: '/employee/campaigns' },
+            { label: 'Tidak Ditemukan' },
+          ]}
+          title="Kompetisi tidak tersedia"
+        />
+        <StateBanner
+          tone="denied"
+          description={campaignResult.error ?? 'Kompetisi tidak ditemukan atau di luar akses Anda.'}
+        />
+      </ContentContainer>
     );
   }
+
   const campaign = campaignResult.data;
+  const eligible =
+    campaign.eligibility_mode === 'open_all' || catalog.enrolledCampaignIds.includes(campaign.id);
+  const campaignRewards = catalog.rewards.filter(
+    (reward) => !reward.campaign_id || reward.campaign_id === campaign.id,
+  );
 
   return (
-    <div>
+    <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Detail Campaign"
+        eyebrow="Detail Kompetisi"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/employee' },
-          { label: 'Campaign', href: '/employee/campaigns' },
-          { label: campaign.code },
+          { label: 'Beranda', href: '/employee' },
+          { label: 'Kompetisi', href: '/employee/campaigns' },
+          { label: campaign.title },
         ]}
         title={campaign.title}
         description={campaign.description}
@@ -48,122 +72,198 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
               ? 'Difinalisasi'
               : 'Ditutup'
         }
+        statusVariant={
+          campaign.status === 'active'
+            ? 'success'
+            : campaign.status === 'finalized'
+              ? 'gold'
+              : 'default'
+        }
         actions={
-          campaign.status === 'active' ? (
+          campaign.status === 'active' && eligible ? (
             <Link
               href={`/employee/submissions/new?campaign=${campaign.id}`}
-              className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+              className={buttonVariants({ size: 'lg' })}
             >
-              Ajukan Pencapaian
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Ajukan Pencapaian</span>
             </Link>
-          ) : null
+          ) : undefined
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Petunjuk Partisipasi</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm leading-6 text-muted-foreground">
-              <p>{campaign.description || 'Ikuti ketentuan aktivitas dan batas waktu WIB.'}</p>
-              {campaign.is_placeholder_demo ? (
-                <p className="rounded-md border border-brand-gold/40 bg-accent px-3 py-2 text-accent-foreground">
-                  Semua aturan pada campaign ini adalah data demonstrasi sintetis dan belum
-                  merupakan kebijakan resmi.
-                </p>
-              ) : null}
-            </CardContent>
-          </Card>
+      {campaign.is_placeholder_demo ? (
+        <StateBanner
+          tone="warning"
+          title="Lingkungan Demonstrasi Sintetis"
+          description="Aturan poin, bobot kategori, dan reward pada kompetisi ini adalah data contoh untuk simulasi—belum merupakan kebijakan resmi Mandiri Sekuritas."
+        />
+      ) : null}
 
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Aktivitas &amp; Aturan Poin Tersedia</CardTitle>
+              <CardTitle>
+                Aktivitas &amp; Aturan per Kategori ({options.activities.length})
+              </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0">
               {options.activities.length ? (
-                <div className="divide-y divide-border">
+                <div className="divide-y divide-border/80">
                   {options.activities.map((activity) => {
                     const category = Array.isArray(activity.categories)
                       ? activity.categories[0]
                       : activity.categories;
                     const rule = activity.point_rules.filter((item) => item.is_active)[0];
+                    const isTrading = category?.code === 'TRADING_SAHAM';
+
                     return (
-                      <div key={activity.id} className="py-4 first:pt-0 last:pb-0">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <Badge variant="gold">{category?.name ?? 'Kategori'}</Badge>
-                            <h3 className="mt-2 font-semibold">{activity.name}</h3>
+                      <div key={activity.id} className="space-y-3 p-5">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="navy">{category?.name ?? 'Kategori'}</Badge>
+                              {rule?.is_placeholder_demo ? (
+                                <Badge variant="gold">Aturan Demo</Badge>
+                              ) : null}
+                            </div>
+                            <h3 className="mt-2 text-base font-semibold text-foreground">
+                              {activity.name}
+                            </h3>
                           </div>
+
                           {rule ? (
-                            <span className="font-mono text-sm font-semibold tabular-nums">
-                              {rule.base_points}–{rule.max_points} poin
+                            <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                              {rule.base_points === rule.max_points
+                                ? `${rule.base_points} poin`
+                                : `${rule.base_points}–${rule.max_points} poin`}
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-2 text-sm text-muted-foreground">{activity.description}</p>
-                        {rule ? (
-                          <p className="mt-1.5 text-xs text-muted-foreground">
-                            Aturan: {rule.rule_name} ({rule.rule_type ?? rule.scoring_mode})
+
+                        <p className="text-sm leading-6 text-muted-foreground">
+                          {activity.description}
+                        </p>
+
+                        {isTrading ? (
+                          <p className="text-xs text-muted-foreground">
+                            Catatan: Status perdagangan bursa (Open/Closed) tidak menentukan
+                            persetujuan klaim; poin baru masuk setelah verifikasi Reviewer.
                           </p>
                         ) : null}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-xs text-muted-foreground">
+                            {rule ? rule.rule_name : 'Menunggu konfigurasi aturan poin'}
+                          </span>
+                          {campaign.status === 'active' && eligible && category ? (
+                            <Link
+                              href={`/employee/submissions/new?campaign=${campaign.id}&category=${category.id}`}
+                              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                            >
+                              <span>Ajukan di {category.name}</span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                          ) : null}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Belum ada aktivitas aktif pada campaign ini.
+                <p className="p-6 text-sm text-muted-foreground">
+                  Belum ada aktivitas aktif pada kompetisi ini.
                 </p>
               )}
             </CardContent>
           </Card>
+
+          {campaignRewards.length > 0 ? (
+            <Card>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <CardTitle>Kondisi Reward Terhubung</CardTitle>
+                <Link
+                  href="/employee/rewards"
+                  className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                >
+                  Cek progres saya
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {campaignRewards.map((reward) => (
+                  <div
+                    key={reward.id}
+                    className="flex items-start gap-3 rounded-lg border border-border/80 bg-elevated/60 p-3.5"
+                  >
+                    <Gift className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" aria-hidden="true" />
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-semibold text-foreground">{reward.title}</p>
+                      <p className="text-xs text-muted-foreground">{reward.description}</p>
+                      {reward.min_points_required ? (
+                        <p className="text-xs font-medium text-foreground tabular-nums">
+                          Target minimum: {reward.min_points_required} poin terverifikasi
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
 
         <aside>
           <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle>Jadwal &amp; Kelayakan</CardTitle>
+            <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
+              <CardTitle>Periode &amp; Kelayakan</CardTitle>
               <StatusBadge status={campaign.status} />
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
+              <div className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-elevated/60 p-3">
+                <CheckCircle2
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${eligible ? 'text-success' : 'text-destructive'}`}
+                />
+                <div>
+                  <p className="text-xs font-semibold text-foreground">
+                    {eligible ? 'Anda Terdaftar Eligible' : 'Peserta Khusus Terundang'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {campaign.eligibility_mode === 'open_all'
+                      ? 'Terbuka untuk seluruh peserta aktif Area 3.'
+                      : 'Khusus peserta yang terdaftar dalam daftar kompetisi.'}
+                  </p>
+                </div>
+              </div>
+
               <div>
-                <p className="text-xs text-muted-foreground">Mulai (WIB)</p>
-                <p className="mt-1 font-mono text-xs">
-                  {formatJakartaDateTime(campaign.starts_at)}
+                <p className="text-xs text-muted-foreground">Periode Kompetisi</p>
+                <p className="mt-1 flex items-center gap-1.5 font-medium text-foreground">
+                  <CalendarClock className="h-3.5 w-3.5 text-brand-gold" />
+                  <span>
+                    {formatJakartaDateOnly(campaign.starts_at)} –{' '}
+                    {formatJakartaDateOnly(campaign.ends_at)}
+                  </span>
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Berakhir (WIB)</p>
-                <p className="mt-1 font-mono text-xs">{formatJakartaDateTime(campaign.ends_at)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Batas Pengajuan (WIB)</p>
-                <p className="mt-1 font-mono text-xs font-semibold">
+                <p className="text-xs text-muted-foreground">Batas Akhir Pengajuan</p>
+                <p className="mt-1 font-medium text-foreground tabular-nums">
                   {formatJakartaDateTime(campaign.submission_deadline_at)}
                 </p>
               </div>
               {campaign.review_deadline_at ? (
                 <div>
-                  <p className="text-xs text-muted-foreground">Batas Review (WIB)</p>
-                  <p className="mt-1 font-mono text-xs">
+                  <p className="text-xs text-muted-foreground">Batas Akhir Peninjauan</p>
+                  <p className="mt-1 text-foreground tabular-nums">
                     {formatJakartaDateTime(campaign.review_deadline_at)}
                   </p>
                 </div>
               ) : null}
-              <div>
-                <p className="text-xs text-muted-foreground">Kelayakan</p>
-                <p className="mt-1">
-                  {campaign.eligibility_mode === 'open_all'
-                    ? 'Terbuka untuk seluruh peserta aktif'
-                    : 'Peserta terdaftar saja'}
-                </p>
-              </div>
             </CardContent>
           </Card>
         </aside>
       </div>
-    </div>
+    </ContentContainer>
   );
 }

@@ -1,165 +1,201 @@
 import { Award, Plus } from 'lucide-react';
 import Link from 'next/link';
 
-import { Card, CardContent } from '@/components/ui/card';
+import { buttonVariants } from '@/components/ui/button';
+import { ContentContainer } from '@/components/ui/content-container';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Label, Select } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getEmployeeSubmissions } from '@/features/employee/server';
-import { formatJakartaDateOnly } from '@/lib/time/jakarta';
+import { ActivityHistoryList } from '@/features/submissions/components/activity-history-list';
+import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
+
+type HistoryGroup = 'all' | 'in_progress' | 'action_required' | 'completed';
+
+const GROUP_MAPPING: Record<Exclude<HistoryGroup, 'all'>, readonly string[]> = {
+  in_progress: ['submitted', 'under_review'],
+  action_required: ['revision_requested'],
+  completed: ['approved', 'rejected', 'withdrawn'],
+};
+
+const EXACT_STATUS_VALUES = new Set([
+  'draft',
+  'submitted',
+  'under_review',
+  'revision_requested',
+  'approved',
+  'rejected',
+  'withdrawn',
+]);
 
 export default async function SubmissionsPage({
   searchParams,
 }: {
   searchParams: Promise<{
     status?: string;
+    detail?: string;
     submitted?: string;
+    highlight?: string;
     resubmitted?: string;
     withdrawn?: string;
   }>;
 }) {
-  await requireWorkspaceAccess('/employee/submissions');
+  const user = await requireWorkspaceAccess('/employee/submissions');
   const params = await searchParams;
-  const result = await getEmployeeSubmissions(params.status);
+  const result = await getEmployeeSubmissions(user.id);
+  const allSubmissions = result.data;
+
+  const activeGroup: HistoryGroup =
+    params.status === 'in_progress' ||
+    params.status === 'action_required' ||
+    params.status === 'completed'
+      ? params.status
+      : 'all';
+
+  // Preserve exact status deep links if someone navigates with ?status=approved or ?detail=approved
+  const detailStatus =
+    params.detail && EXACT_STATUS_VALUES.has(params.detail)
+      ? params.detail
+      : params.status && EXACT_STATUS_VALUES.has(params.status)
+        ? params.status
+        : undefined;
+
+  const filteredSubmissions = allSubmissions.filter((item) => {
+    if (detailStatus) return item.status === detailStatus;
+    if (activeGroup === 'all') return true;
+    return GROUP_MAPPING[activeGroup].includes(item.status);
+  });
+
+  const counts = {
+    all: allSubmissions.length,
+    in_progress: allSubmissions.filter((i) => GROUP_MAPPING.in_progress.includes(i.status)).length,
+    action_required: allSubmissions.filter((i) => GROUP_MAPPING.action_required.includes(i.status))
+      .length,
+    completed: allSubmissions.filter((i) => GROUP_MAPPING.completed.includes(i.status)).length,
+  };
 
   return (
-    <div>
+    <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Riwayat Pencapaian"
-        breadcrumbs={[{ label: 'Ringkasan', href: '/employee' }, { label: 'Pengajuan Saya' }]}
-        title="Pengajuan Saya"
-        description="Pantau status peninjauan, poin estimasi, poin disetujui, dan permintaan revisi."
+        eyebrow="Aktivitas Saya"
+        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Aktivitas Saya' }]}
+        title="Riwayat & Status Pengajuan"
+        description="Pantau pengajuan yang sedang ditinjau, segera perbaiki klaim berstatus perlu revisi, dan cek perolehan poin Anda."
         actions={
-          <Link
-            href="/employee/submissions/new"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-          >
-            <Plus className="h-4 w-4" />
-            Ajukan Pencapaian
+          <Link href="/employee/submissions/new" className={buttonVariants({ size: 'lg' })}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Ajukan Pencapaian</span>
           </Link>
         }
       />
 
       {params.submitted === '1' ? (
-        <div
-          className="mb-4 rounded-md border border-success/30 bg-success-surface px-4 py-3 text-sm text-success"
-          role="status"
-        >
-          Pengajuan berhasil dikirim untuk ditinjau Reviewer.
-        </div>
+        <StateBanner
+          tone="success"
+          title="Pengajuan berhasil dikirim"
+          description="Pengajuan Anda kini masuk ke antrean verifikasi. Poin akan masuk ke klasemen setelah pengajuan disetujui."
+          action={
+            params.highlight ? (
+              <Link
+                href={`/employee/submissions/${params.highlight}`}
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Lihat Detail Pengajuan
+              </Link>
+            ) : undefined
+          }
+        />
       ) : null}
       {params.resubmitted === '1' ? (
-        <div
-          className="mb-4 rounded-md border border-success/30 bg-success-surface px-4 py-3 text-sm text-success"
-          role="status"
-        >
-          Revisi berhasil dikirim kembali untuk ditinjau.
-        </div>
+        <StateBanner
+          tone="success"
+          title="Revisi berhasil dikirim"
+          description="Perbaikan pengajuan telah dikirim kembali untuk peninjauan Reviewer."
+        />
       ) : null}
       {params.withdrawn === '1' ? (
-        <div
-          className="mb-4 rounded-md border border-border bg-muted px-4 py-3 text-sm text-foreground"
-          role="status"
-        >
-          Pengajuan telah dibatalkan.
-        </div>
+        <StateBanner tone="info" description="Pengajuan telah dibatalkan." />
       ) : null}
 
       {result.error ? (
-        <div
-          className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          Riwayat belum dapat dimuat. {result.error}
-        </div>
+        <StateBanner tone="error" description={`Riwayat belum dapat dimuat. ${result.error}`} />
       ) : null}
 
-      <form className="mb-5 flex flex-wrap gap-2" action="/employee/submissions">
-        {[
-          ['all', 'Semua'],
-          ['submitted', 'Menunggu Review'],
-          ['under_review', 'Dalam Review'],
-          ['revision_requested', 'Perlu Revisi'],
-          ['approved', 'Disetujui'],
-          ['rejected', 'Ditolak'],
-          ['withdrawn', 'Dibatalkan'],
-        ].map(([value, label]) => (
-          <button
-            key={value}
-            name="status"
-            value={value}
-            className={`min-h-10 rounded-md border px-3 text-xs sm:text-sm font-medium transition-colors ${
-              params.status === value || (!params.status && value === 'all')
-                ? 'border-brand-gold/50 bg-accent text-accent-foreground'
-                : 'border-border bg-card hover:bg-muted'
-            }`}
-          >
-            {label}
+      {/* Simplified Primary Status Groups + Secondary Detailed Filter */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter status aktivitas">
+          {(
+            [
+              ['all', `Semua (${counts.all})`],
+              ['in_progress', `Diproses (${counts.in_progress})`],
+              ['action_required', `Perlu Tindakan (${counts.action_required})`],
+              ['completed', `Selesai (${counts.completed})`],
+            ] as const
+          ).map(([value, label]) => {
+            const active = !detailStatus && activeGroup === value;
+            return (
+              <Link
+                key={value}
+                href={
+                  value === 'all'
+                    ? '/employee/submissions'
+                    : `/employee/submissions?status=${value}`
+                }
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'inline-flex min-h-10 items-center rounded-lg border px-3.5 text-xs font-medium transition-colors sm:text-sm',
+                  active
+                    ? 'border-primary/30 bg-primary text-primary-foreground'
+                    : value === 'action_required' && counts.action_required > 0
+                      ? 'border-brand-gold/50 bg-accent text-accent-foreground hover:border-brand-gold'
+                      : 'border-border bg-card text-foreground hover:bg-muted/70',
+                )}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+
+        <form action="/employee/submissions" className="flex items-end gap-2">
+          <div className="w-48 space-y-1">
+            <Label htmlFor="detail" className="text-xs text-muted-foreground">
+              Filter Rinci (Opsional)
+            </Label>
+            <Select id="detail" name="detail" defaultValue={detailStatus ?? ''}>
+              <option value="">Semua rincian</option>
+              <option value="submitted">Menunggu verifikasi</option>
+              <option value="under_review">Dalam tinjauan</option>
+              <option value="revision_requested">Perlu revisi</option>
+              <option value="approved">Disetujui</option>
+              <option value="rejected">Ditolak</option>
+              <option value="withdrawn">Dibatalkan</option>
+            </Select>
+          </div>
+          <button type="submit" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+            Saring
           </button>
-        ))}
-      </form>
+        </form>
+      </div>
 
-      {result.data.length ? (
-        <Card>
-          <CardContent className="divide-y divide-border p-0">
-            {result.data.map((submission) => {
-              const campaign = Array.isArray(submission.campaigns)
-                ? submission.campaigns[0]
-                : submission.campaigns;
-              const activity = Array.isArray(submission.activities)
-                ? submission.activities[0]
-                : submission.activities;
-              const category = !activity
-                ? null
-                : Array.isArray(activity.categories)
-                  ? activity.categories[0]
-                  : activity.categories;
-
-              return (
-                <Link
-                  key={submission.id}
-                  href={`/employee/submissions/${submission.id}`}
-                  className="grid min-h-20 gap-2.5 px-4 py-4 hover:bg-muted/40 sm:grid-cols-[minmax(0,1fr)_auto_130px] sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{submission.title}</p>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
-                      {campaign?.title ?? 'Campaign'} · {category?.name ?? 'Kategori'} ·{' '}
-                      {formatJakartaDateOnly(submission.occurred_at)}
-                    </p>
-                  </div>
-                  <div className="justify-self-start">
-                    <StatusBadge status={submission.status} />
-                  </div>
-                  <div className="text-left sm:text-right">
-                    <p className="text-[11px] text-muted-foreground">Estimasi / Award</p>
-                    <p className="font-mono text-sm font-semibold tabular-nums">
-                      {submission.claimed_points} / {submission.awarded_points}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </CardContent>
-        </Card>
+      {filteredSubmissions.length ? (
+        <ActivityHistoryList submissions={filteredSubmissions} />
       ) : (
         <EmptyState
           icon={Award}
-          title="Belum ada pengajuan"
-          description="Riwayat pencapaian akan tampil setelah Anda mengirim pengajuan pada filter ini."
+          title="Belum ada aktivitas pada filter ini"
+          description="Kirim pencapaian baru atau ubah filter untuk melihat riwayat pengajuan Anda."
           action={
-            <Link
-              href="/employee/submissions/new"
-              className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-            >
+            <Link href="/employee/submissions/new" className={buttonVariants({ size: 'lg' })}>
               Ajukan Pencapaian
             </Link>
           }
         />
       )}
-    </div>
+    </ContentContainer>
   );
 }

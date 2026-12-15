@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { requireWorkspaceAccess } from '@/features/auth/server';
+import { formatCampaignStatusLabel, formatRewardAwardStatusLabel } from '@/lib/presentation/labels';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { safeJakartaDateToUtcIso } from '@/lib/time/jakarta';
 
 export interface GovernanceActionState {
   ok: boolean;
@@ -17,8 +19,8 @@ const campaignSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z0-9_-]{3,40}$/, 'Kode campaign 3–40 karakter: huruf, angka, - atau _.'),
-  title: z.string().trim().min(3, 'Nama campaign minimal 3 karakter.').max(160),
+    .regex(/^[A-Z0-9_-]{3,40}$/, 'Kode kompetisi 3–40 karakter: huruf, angka, - atau _.'),
+  title: z.string().trim().min(3, 'Nama kompetisi minimal 3 karakter.').max(160),
   description: z.string().trim().max(3000),
   startsAt: z.string().min(1, 'Tanggal mulai wajib diisi.'),
   endsAt: z.string().min(1, 'Tanggal selesai wajib diisi.'),
@@ -27,8 +29,62 @@ const campaignSchema = z.object({
   eligibilityMode: z.enum(['open_all', 'enrolled_only']),
 });
 
-function toUtc(dateOnly: string, endOfDay = false): string {
-  return new Date(`${dateOnly}T${endOfDay ? '23:59:59' : '00:00:00'}+07:00`).toISOString();
+function toUtc(dateOnly: string, endOfDay = false): string | null {
+  return safeJakartaDateToUtcIso(dateOnly, endOfDay ? '23:59:59' : '00:00:00');
+}
+
+const ALLOWED_CAMPAIGN_TRANSITIONS: Record<string, readonly string[]> = {
+  draft: ['active', 'archived'],
+  active: ['paused', 'closed', 'finalized'],
+  paused: ['active', 'closed'],
+  closed: ['finalized', 'archived'],
+  finalized: ['archived'],
+  archived: [],
+};
+
+const ALLOWED_REWARD_AWARD_TRANSITIONS: Record<string, readonly string[]> = {
+  pending_fulfillment: ['awarded', 'fulfilled', 'revoked'],
+  awarded: ['fulfilled', 'revoked'],
+  fulfilled: [],
+  revoked: [],
+};
+
+const milestoneEntrySchema = z.object({
+  threshold: z.coerce.number().positive('Nilai ambang target harus lebih dari 0.'),
+  points: z.coerce.number().int().positive('Poin target harus lebih dari 0.'),
+});
+
+function parseMilestonesJson(
+  raw: FormDataEntryValue | null,
+): Array<{ threshold: number; points: number }> {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = z.array(milestoneEntrySchema).safeParse(JSON.parse(raw));
+    if (!parsed.success) return [];
+    return [...parsed.data].sort((a, b) => a.threshold - b.threshold);
+  } catch {
+    return [];
+  }
+}
+
+function buildRuleConfig(options: {
+  ruleType: string;
+  pointsPerUnit?: number;
+  milestones?: Array<{ threshold: number; points: number }>;
+}): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    disclaimer: 'CONFIGURED_DEMO_OR_STAGING_RULE',
+  };
+  if (options.ruleType === 'points_per_quantity' && options.pointsPerUnit !== undefined) {
+    config.points_per_unit = options.pointsPerUnit;
+  }
+  if (
+    (options.ruleType === 'threshold' || options.ruleType === 'milestone') &&
+    options.milestones?.length
+  ) {
+    config.milestones = options.milestones;
+  }
+  return config;
 }
 
 export async function createCampaignAction(
@@ -48,7 +104,7 @@ export async function createCampaignAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Data campaign tidak valid.' };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Data kompetisi tidak valid.' };
   }
 
   const startsAt = toUtc(parsed.data.startsAt);
@@ -56,15 +112,20 @@ export async function createCampaignAction(
   const submissionDeadlineAt = toUtc(parsed.data.submissionDeadlineAt, true);
   const reviewDeadlineAt = toUtc(parsed.data.reviewDeadlineAt, true);
 
+  if (!startsAt || !endsAt || !submissionDeadlineAt || !reviewDeadlineAt) {
+    return { ok: false, error: 'Format tanggal kompetisi tidak valid.' };
+  }
+
   if (
     endsAt <= startsAt ||
     submissionDeadlineAt > endsAt ||
+    submissionDeadlineAt < startsAt ||
     reviewDeadlineAt < submissionDeadlineAt
   ) {
     return {
       ok: false,
       error:
-        'Urutan waktu tidak valid: batas pengajuan harus dalam periode campaign dan batas review tidak boleh mendahului pengajuan.',
+        'Urutan waktu tidak valid: batas pengajuan harus dalam periode kompetisi dan batas review tidak boleh mendahului pengajuan.',
     };
   }
 
@@ -88,7 +149,7 @@ export async function createCampaignAction(
     .single();
 
   if (error || !campaign) {
-    return { ok: false, error: 'Campaign tidak dapat dibuat. Periksa data atau kode unik.' };
+    return { ok: false, error: 'Kompetisi tidak dapat dibuat. Periksa data atau kode unik.' };
   }
 
   await supabase.from('audit_logs').insert({
@@ -107,7 +168,7 @@ export async function createCampaignAction(
 
   revalidatePath('/admin/campaigns');
   revalidatePath('/admin');
-  return { ok: true, message: 'Campaign draft berhasil dibuat.' };
+  return { ok: true, message: 'Draf kompetisi berhasil dibuat.' };
 }
 
 export async function editDraftCampaignAction(
@@ -140,7 +201,7 @@ export async function editDraftCampaignAction(
   if (!parsed.success) {
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? 'Perubahan campaign tidak valid.',
+      error: parsed.error.issues[0]?.message ?? 'Perubahan kompetisi tidak valid.',
     };
   }
 
@@ -149,16 +210,21 @@ export async function editDraftCampaignAction(
   const submissionDeadlineAt = toUtc(parsed.data.submissionDeadlineAt, true);
   const reviewDeadlineAt = toUtc(parsed.data.reviewDeadlineAt, true);
 
+  if (!startsAt || !endsAt || !submissionDeadlineAt || !reviewDeadlineAt) {
+    return { ok: false, error: 'Format tanggal kompetisi tidak valid.' };
+  }
+
   if (
     endsAt <= startsAt ||
     submissionDeadlineAt > endsAt ||
+    submissionDeadlineAt < startsAt ||
     reviewDeadlineAt < submissionDeadlineAt
   ) {
-    return { ok: false, error: 'Urutan tanggal campaign tidak valid.' };
+    return { ok: false, error: 'Urutan tanggal kompetisi tidak valid.' };
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase
+  const { data: updatedDraft, error } = await supabase
     .from('campaigns')
     .update({
       title: parsed.data.title,
@@ -170,10 +236,12 @@ export async function editDraftCampaignAction(
       eligibility_mode: parsed.data.eligibilityMode,
     })
     .eq('id', parsed.data.campaignId)
-    .eq('status', 'draft');
+    .eq('status', 'draft')
+    .select('id')
+    .maybeSingle();
 
-  if (error) {
-    return { ok: false, error: 'Hanya campaign berstatus draft yang dapat diubah.' };
+  if (error || !updatedDraft) {
+    return { ok: false, error: 'Hanya kompetisi berstatus draf yang dapat diubah.' };
   }
 
   await supabase.from('audit_logs').insert({
@@ -186,7 +254,8 @@ export async function editDraftCampaignAction(
   });
 
   revalidatePath('/admin/campaigns');
-  return { ok: true, message: 'Campaign draft berhasil diperbarui.' };
+  revalidatePath('/employee/campaigns');
+  return { ok: true, message: 'Detail draf kompetisi berhasil diperbarui.' };
 }
 
 export async function updateCampaignStatusAction(
@@ -211,7 +280,10 @@ export async function updateCampaignStatusAction(
       p_snapshot_key: snapshotKey,
     });
     if (error) {
-      return { ok: false, error: 'Finalisasi campaign gagal. Pastikan campaign telah ditutup.' };
+      return {
+        ok: false,
+        error: 'Finalisasi kompetisi gagal. Pastikan status saat ini berjalan atau sudah ditutup.',
+      };
     }
   } else {
     const { data: campaign } = await supabase
@@ -219,25 +291,30 @@ export async function updateCampaignStatusAction(
       .select('id,status')
       .eq('id', campaignId.data)
       .single();
-    if (!campaign) return { ok: false, error: 'Campaign tidak ditemukan.' };
-    if (campaign.status === 'finalized' || campaign.status === 'archived') {
+    if (!campaign) return { ok: false, error: 'Kompetisi tidak ditemukan.' };
+    if (campaign.status === status.data) {
+      return { ok: false, error: 'Kompetisi sudah berada pada status tersebut.' };
+    }
+    const allowedTargets = ALLOWED_CAMPAIGN_TRANSITIONS[campaign.status] ?? [];
+    if (!allowedTargets.includes(status.data)) {
       return {
         ok: false,
-        error: 'Campaign yang sudah difinalisasi atau diarsipkan tidak dapat diubah.',
+        error: `Perubahan status kompetisi dari ${formatCampaignStatusLabel(campaign.status)} ke ${formatCampaignStatusLabel(status.data)} tidak diizinkan.`,
       };
     }
-    if (status.data === 'active' && !['draft', 'paused'].includes(campaign.status)) {
-      return { ok: false, error: 'Hanya campaign draft atau dijeda yang dapat diaktifkan.' };
-    }
 
-    const { error } = await supabase
+    const { data: updatedCampaign, error } = await supabase
       .from('campaigns')
       .update({
         status: status.data,
         archived_at: status.data === 'archived' ? new Date().toISOString() : null,
       })
-      .eq('id', campaignId.data);
-    if (error) return { ok: false, error: 'Status campaign tidak dapat diperbarui.' };
+      .eq('id', campaignId.data)
+      .select('id')
+      .maybeSingle();
+    if (error || !updatedCampaign) {
+      return { ok: false, error: 'Status kompetisi tidak dapat diperbarui.' };
+    }
 
     await supabase.from('audit_logs').insert({
       actor_id: user.id,
@@ -251,8 +328,12 @@ export async function updateCampaignStatusAction(
 
   revalidatePath('/admin/campaigns');
   revalidatePath('/admin');
+  revalidatePath('/admin/rewards');
   revalidatePath('/employee/campaigns');
-  return { ok: true, message: `Status campaign diperbarui menjadi ${status.data}.` };
+  revalidatePath('/employee');
+  revalidatePath('/employee/leaderboard');
+  revalidatePath('/management');
+  return { ok: true, message: 'Status kompetisi berhasil diperbarui.' };
 }
 
 export async function createCategoryAction(
@@ -330,6 +411,8 @@ export async function createActivityWithRuleAction(
         .regex(/^[A-Z0-9_-]{2,50}$/, 'Kode aktivitas 2–50 karakter.'),
       name: z.string().trim().min(2).max(140),
       description: z.string().trim().max(1000).default(''),
+      requiresAttachment: z.boolean().default(false),
+      maxSubmissionsPerUser: z.coerce.number().int().positive().optional(),
       ruleName: z.string().trim().min(2).max(140),
       ruleType: z.enum([
         'fixed',
@@ -344,6 +427,7 @@ export async function createActivityWithRuleAction(
       maxPoints: z.coerce.number().int().min(0),
       pointsPerUnit: z.coerce.number().nonnegative().optional(),
       maxClaimQuantity: z.coerce.number().positive().optional(),
+      claimFrequencyLimit: z.coerce.number().int().positive().optional(),
     })
     .refine((v) => v.maxPoints >= v.basePoints, {
       message: 'Poin maksimal tidak boleh lebih kecil dari poin dasar.',
@@ -354,6 +438,12 @@ export async function createActivityWithRuleAction(
       code: formData.get('code'),
       name: formData.get('name'),
       description: formData.get('description') ?? '',
+      requiresAttachment: formData.get('requiresAttachment') === 'true',
+      maxSubmissionsPerUser:
+        formData.get('maxSubmissionsPerUser') === '' ||
+        formData.get('maxSubmissionsPerUser') === null
+          ? undefined
+          : formData.get('maxSubmissionsPerUser'),
       ruleName: formData.get('ruleName'),
       ruleType: formData.get('ruleType'),
       roundingMode: formData.get('roundingMode') ?? 'nearest_integer',
@@ -363,6 +453,10 @@ export async function createActivityWithRuleAction(
         formData.get('pointsPerUnit') === '' ? undefined : formData.get('pointsPerUnit'),
       maxClaimQuantity:
         formData.get('maxClaimQuantity') === '' ? undefined : formData.get('maxClaimQuantity'),
+      claimFrequencyLimit:
+        formData.get('claimFrequencyLimit') === '' || formData.get('claimFrequencyLimit') === null
+          ? undefined
+          : formData.get('claimFrequencyLimit'),
     });
 
   if (!parsed.success) {
@@ -372,7 +466,52 @@ export async function createActivityWithRuleAction(
     };
   }
 
+  const milestones = parseMilestonesJson(formData.get('milestonesJson'));
+  if (
+    (parsed.data.ruleType === 'threshold' || parsed.data.ruleType === 'milestone') &&
+    milestones.length === 0
+  ) {
+    return {
+      ok: false,
+      error: 'Aturan bertingkat/milestone memerlukan minimal 1 tingkatan target dan poin.',
+    };
+  }
+  if (parsed.data.ruleType === 'points_per_quantity' && !(parsed.data.pointsPerUnit ?? 0)) {
+    return {
+      ok: false,
+      error: 'Aturan berbasis kuantitas memerlukan nilai poin per unit lebih dari 0.',
+    };
+  }
+
   const supabase = await createSupabaseServerClient();
+  const [{ data: targetCampaign }, { data: targetCategory }] = await Promise.all([
+    supabase.from('campaigns').select('id, status').eq('id', parsed.data.campaignId).maybeSingle(),
+    supabase
+      .from('categories')
+      .select('id, code, is_submittable, is_active')
+      .eq('id', parsed.data.categoryId)
+      .maybeSingle(),
+  ]);
+
+  if (!targetCampaign || ['finalized', 'archived'].includes(targetCampaign.status)) {
+    return {
+      ok: false,
+      error:
+        'Aktivitas tidak dapat ditambahkan ke kompetisi yang sudah difinalisasi atau diarsipkan.',
+    };
+  }
+  if (
+    !targetCategory ||
+    !targetCategory.is_active ||
+    !targetCategory.is_submittable ||
+    targetCategory.code === 'MASTER_LEADERBOARD'
+  ) {
+    return {
+      ok: false,
+      error: 'Kategori target tidak aktif atau tidak dapat menerima pengajuan.',
+    };
+  }
+
   const { data: activity, error: actErr } = await supabase
     .from('activities')
     .insert({
@@ -381,7 +520,8 @@ export async function createActivityWithRuleAction(
       code: parsed.data.code,
       name: parsed.data.name,
       description: parsed.data.description,
-      requires_attachment: false,
+      requires_attachment: parsed.data.requiresAttachment,
+      max_submissions_per_user: parsed.data.maxSubmissionsPerUser ?? null,
       is_active: true,
     })
     .select('id')
@@ -390,16 +530,15 @@ export async function createActivityWithRuleAction(
   if (actErr || !activity) {
     return {
       ok: false,
-      error: 'Aktivitas gagal dibuat. Pastikan kode aktivitas unik per campaign.',
+      error: 'Aktivitas gagal dibuat. Pastikan kode aktivitas unik dalam kompetisi ini.',
     };
   }
 
-  const ruleConfig: Record<string, unknown> = {
-    disclaimer: 'CONFIGURED_DEMO_OR_STAGING_RULE',
-  };
-  if (parsed.data.ruleType === 'points_per_quantity' && parsed.data.pointsPerUnit !== undefined) {
-    ruleConfig.points_per_unit = parsed.data.pointsPerUnit;
-  }
+  const ruleConfig = buildRuleConfig({
+    ruleType: parsed.data.ruleType,
+    pointsPerUnit: parsed.data.pointsPerUnit,
+    milestones,
+  });
 
   const { error: ruleErr } = await supabase.from('point_rules').insert({
     activity_id: activity.id,
@@ -416,6 +555,7 @@ export async function createActivityWithRuleAction(
     base_points: parsed.data.basePoints,
     max_points: parsed.data.maxPoints,
     max_claim_quantity: parsed.data.maxClaimQuantity ?? null,
+    claim_frequency_limit: parsed.data.claimFrequencyLimit ?? null,
     rule_config: ruleConfig,
     is_placeholder_demo: true,
     is_active: true,
@@ -423,7 +563,8 @@ export async function createActivityWithRuleAction(
   });
 
   if (ruleErr) {
-    return { ok: false, error: 'Aktivitas dibuat, namun aturan poin awal gagal disimpan.' };
+    await supabase.from('activities').delete().eq('id', activity.id);
+    return { ok: false, error: 'Aturan poin awal gagal disimpan sehingga aktivitas dibatalkan.' };
   }
 
   await supabase.from('audit_logs').insert({
@@ -440,8 +581,198 @@ export async function createActivityWithRuleAction(
   });
 
   revalidatePath('/admin/campaigns');
+  revalidatePath('/employee/campaigns');
   revalidatePath('/employee/submissions/new');
-  return { ok: true, message: 'Aktivitas dan aturan poin v1 berhasil dikonfigurasi.' };
+  return { ok: true, message: 'Aktivitas dan aturan poin versi 1 berhasil dikonfigurasi.' };
+}
+
+export async function createPointRuleVersionAction(
+  _previous: GovernanceActionState,
+  formData: FormData,
+): Promise<GovernanceActionState> {
+  const user = await requireWorkspaceAccess('/admin/campaigns');
+  const parsed = z
+    .object({
+      activityId: z.string().uuid(),
+      ruleName: z.string().trim().min(2).max(140),
+      ruleType: z.enum([
+        'fixed',
+        'points_per_quantity',
+        'threshold',
+        'milestone',
+        'authorized_bonus',
+      ]),
+      roundingMode: z.enum(['nearest_integer', 'floor', 'ceiling']),
+      basePoints: z.coerce.number().int().min(0),
+      maxPoints: z.coerce.number().int().min(0),
+      pointsPerUnit: z.coerce.number().nonnegative().optional(),
+      maxClaimQuantity: z.coerce.number().positive().optional(),
+      claimFrequencyLimit: z.coerce.number().int().positive().optional(),
+    })
+    .refine((v) => v.maxPoints >= v.basePoints, {
+      message: 'Poin maksimal tidak boleh lebih kecil dari poin dasar.',
+    })
+    .safeParse({
+      activityId: formData.get('activityId'),
+      ruleName: formData.get('ruleName'),
+      ruleType: formData.get('ruleType'),
+      roundingMode: formData.get('roundingMode') ?? 'nearest_integer',
+      basePoints: formData.get('basePoints'),
+      maxPoints: formData.get('maxPoints'),
+      pointsPerUnit:
+        formData.get('pointsPerUnit') === '' ? undefined : formData.get('pointsPerUnit'),
+      maxClaimQuantity:
+        formData.get('maxClaimQuantity') === '' ? undefined : formData.get('maxClaimQuantity'),
+      claimFrequencyLimit:
+        formData.get('claimFrequencyLimit') === '' || formData.get('claimFrequencyLimit') === null
+          ? undefined
+          : formData.get('claimFrequencyLimit'),
+    });
+
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Versi aturan tidak valid.' };
+  }
+
+  const milestones = parseMilestonesJson(formData.get('milestonesJson'));
+  if (
+    (parsed.data.ruleType === 'threshold' || parsed.data.ruleType === 'milestone') &&
+    milestones.length === 0
+  ) {
+    return {
+      ok: false,
+      error: 'Aturan bertingkat/milestone memerlukan minimal 1 tingkatan target dan poin.',
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: activity } = await supabase
+    .from('activities')
+    .select('id, campaigns(status)')
+    .eq('id', parsed.data.activityId)
+    .maybeSingle();
+
+  const campRel = Array.isArray(activity?.campaigns) ? activity.campaigns[0] : activity?.campaigns;
+  const campStatus = campRel?.status;
+
+  if (!activity || ['finalized', 'archived'].includes(campStatus ?? '')) {
+    return {
+      ok: false,
+      error: 'Versi aturan baru tidak dapat diterbitkan untuk kompetisi yang sudah difinalisasi.',
+    };
+  }
+
+  const { data: existingRules } = await supabase
+    .from('point_rules')
+    .select('id, version')
+    .eq('activity_id', parsed.data.activityId)
+    .order('version', { ascending: false })
+    .limit(1);
+
+  const nextVersion = (existingRules?.[0]?.version ?? 0) + 1;
+
+  await supabase
+    .from('point_rules')
+    .update({ is_active: false })
+    .eq('activity_id', parsed.data.activityId)
+    .eq('is_active', true);
+
+  const ruleConfig = buildRuleConfig({
+    ruleType: parsed.data.ruleType,
+    pointsPerUnit: parsed.data.pointsPerUnit,
+    milestones,
+  });
+
+  const { data: newRule, error } = await supabase
+    .from('point_rules')
+    .insert({
+      activity_id: parsed.data.activityId,
+      version: nextVersion,
+      rule_name: parsed.data.ruleName,
+      scoring_mode:
+        parsed.data.ruleType === 'fixed'
+          ? 'fixed'
+          : parsed.data.ruleType === 'threshold' || parsed.data.ruleType === 'milestone'
+            ? 'tiered_placeholder'
+            : 'manual_bounded',
+      rule_type: parsed.data.ruleType,
+      rounding_mode: parsed.data.roundingMode,
+      base_points: parsed.data.basePoints,
+      max_points: parsed.data.maxPoints,
+      max_claim_quantity: parsed.data.maxClaimQuantity ?? null,
+      claim_frequency_limit: parsed.data.claimFrequencyLimit ?? null,
+      rule_config: ruleConfig,
+      is_placeholder_demo: true,
+      is_active: true,
+      created_by: user.id,
+    })
+    .select('id')
+    .single();
+
+  if (error || !newRule) {
+    return { ok: false, error: 'Gagal menyimpan versi aturan baru.' };
+  }
+
+  await supabase.from('audit_logs').insert({
+    actor_id: user.id,
+    actor_role: 'ADMIN',
+    action: 'point_rule.version_created',
+    entity_type: 'point_rule',
+    entity_id: newRule.id,
+    metadata: { activityId: parsed.data.activityId, version: nextVersion },
+  });
+
+  revalidatePath('/admin/campaigns');
+  revalidatePath('/employee/campaigns');
+  revalidatePath('/employee/submissions/new');
+  return {
+    ok: true,
+    message: `Aturan poin versi v${nextVersion} diterbitkan; klaim lama tetap mempertahankan riwayat versinya.`,
+  };
+}
+
+export async function toggleActivityActiveAction(
+  _previous: GovernanceActionState,
+  formData: FormData,
+): Promise<GovernanceActionState> {
+  const user = await requireWorkspaceAccess('/admin/campaigns');
+  const parsed = z
+    .object({
+      activityId: z.string().uuid(),
+      isActive: z.enum(['true', 'false']),
+    })
+    .safeParse({
+      activityId: formData.get('activityId'),
+      isActive: formData.get('isActive'),
+    });
+
+  if (!parsed.success) return { ok: false, error: 'Permintaan aktivitas tidak valid.' };
+  const nextActive = parsed.data.isActive === 'true';
+
+  const supabase = await createSupabaseServerClient();
+  const { data: updated, error } = await supabase
+    .from('activities')
+    .update({ is_active: nextActive })
+    .eq('id', parsed.data.activityId)
+    .select('id')
+    .maybeSingle();
+
+  if (error || !updated) {
+    return { ok: false, error: 'Status aktivitas tidak dapat diubah.' };
+  }
+
+  await supabase.from('audit_logs').insert({
+    actor_id: user.id,
+    actor_role: 'ADMIN',
+    action: 'activity.status_changed',
+    entity_type: 'activity',
+    entity_id: parsed.data.activityId,
+    metadata: { isActive: nextActive },
+  });
+
+  revalidatePath('/admin/campaigns');
+  revalidatePath('/employee/campaigns');
+  revalidatePath('/employee/submissions/new');
+  return { ok: true, message: nextActive ? 'Aktivitas diaktifkan.' : 'Aktivitas dijeda.' };
 }
 
 export async function enrollCampaignParticipantAction(
@@ -466,14 +797,23 @@ export async function enrollCampaignParticipantAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('region_id, team_id')
-    .eq('id', parsed.data.userId)
-    .maybeSingle();
+  const [{ data: camp }, { data: profile }] = await Promise.all([
+    supabase.from('campaigns').select('id, status').eq('id', parsed.data.campaignId).maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('region_id, team_id, status')
+      .eq('id', parsed.data.userId)
+      .maybeSingle(),
+  ]);
 
-  if (!profile?.region_id) {
-    return { ok: false, error: 'Peserta wajib memiliki region pada profilnya.' };
+  if (!camp || ['finalized', 'archived'].includes(camp.status)) {
+    return {
+      ok: false,
+      error: 'Kepesertaan kompetisi yang sudah difinalisasi atau diarsipkan tidak dapat diubah.',
+    };
+  }
+  if (!profile?.region_id || profile.status !== 'active') {
+    return { ok: false, error: 'Peserta harus aktif dan memiliki wilayah pada profilnya.' };
   }
 
   const { error } = await supabase.from('campaign_participants').upsert(
@@ -489,7 +829,7 @@ export async function enrollCampaignParticipantAction(
   );
 
   if (error) {
-    return { ok: false, error: 'Kepesertaan campaign gagal diperbarui.' };
+    return { ok: false, error: 'Kepesertaan kompetisi gagal diperbarui.' };
   }
 
   await supabase.from('audit_logs').insert({
@@ -506,7 +846,9 @@ export async function enrollCampaignParticipantAction(
   });
 
   revalidatePath('/admin/campaigns');
-  return { ok: true, message: 'Status kepesertaan campaign berhasil disimpan.' };
+  revalidatePath('/admin/participants');
+  revalidatePath('/employee/leaderboard');
+  return { ok: true, message: 'Status kepesertaan kompetisi berhasil disimpan.' };
 }
 
 export async function updateParticipantScopeAction(
@@ -531,21 +873,26 @@ export async function updateParticipantScopeAction(
   if (!parsed.success) {
     return { ok: false, error: 'Data pembaruan peserta tidak valid.' };
   }
+  if (parsed.data.userId === admin.id && parsed.data.status !== 'active') {
+    return { ok: false, error: 'Administrator tidak dapat menonaktifkan akunnya sendiri.' };
+  }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase
+  const { data: updatedProfile, error } = await supabase
     .from('profiles')
     .update({
       region_id: parsed.data.regionId,
       team_id: parsed.data.teamId,
       status: parsed.data.status,
     })
-    .eq('id', parsed.data.userId);
+    .eq('id', parsed.data.userId)
+    .select('id')
+    .maybeSingle();
 
-  if (error) {
+  if (error || !updatedProfile) {
     return {
       ok: false,
-      error: 'Profil peserta gagal diperbarui. Pastikan tim sesuai dengan region yang dipilih.',
+      error: 'Profil peserta gagal diperbarui. Pastikan tim sesuai dengan wilayah yang dipilih.',
     };
   }
 
@@ -573,11 +920,13 @@ export async function assignUserRoleAction(
       userId: z.string().uuid(),
       roleId: z.string().uuid(),
       regionId: z.string().uuid().nullable(),
+      teamId: z.string().uuid().nullable().optional(),
     })
     .safeParse({
       userId: formData.get('userId'),
       roleId: formData.get('roleId'),
       regionId: formData.get('regionId') || null,
+      teamId: formData.get('teamId') || null,
     });
 
   if (!parsed.success) {
@@ -585,11 +934,35 @@ export async function assignUserRoleAction(
   }
 
   const supabase = await createSupabaseServerClient();
+  const [{ data: roleRow }, { data: targetProfile }] = await Promise.all([
+    supabase.from('roles').select('id, code').eq('id', parsed.data.roleId).maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('id, status, region_id')
+      .eq('id', parsed.data.userId)
+      .maybeSingle(),
+  ]);
+
+  if (!targetProfile || targetProfile.status !== 'active') {
+    return { ok: false, error: 'Peran hanya dapat diberikan kepada pengguna berstatus aktif.' };
+  }
+  if (!roleRow) {
+    return { ok: false, error: 'Peran target tidak ditemukan.' };
+  }
+
+  const isGlobalRole = roleRow.code === 'ADMIN' || roleRow.code === 'MANAGEMENT';
+  const effectiveRegionId = isGlobalRole ? null : (parsed.data.regionId ?? targetProfile.region_id);
+  const effectiveTeamId = isGlobalRole ? null : (parsed.data.teamId ?? null);
+
+  if (roleRow.code === 'REVIEWER' && !effectiveRegionId) {
+    return { ok: false, error: 'Peran Reviewer wajib memiliki wilayah cakupan atau profil.' };
+  }
+
   const { error } = await supabase.from('user_roles').insert({
     user_id: parsed.data.userId,
     role_id: parsed.data.roleId,
-    region_id: parsed.data.regionId,
-    team_id: null,
+    region_id: effectiveRegionId,
+    team_id: effectiveTeamId,
     assigned_by: admin.id,
     is_active: true,
   });
@@ -597,7 +970,7 @@ export async function assignUserRoleAction(
   if (error) {
     return {
       ok: false,
-      error: 'Peran tidak dapat ditambahkan (mungkin peran dengan cakupan tersebut sudah ada).',
+      error: 'Peran tidak dapat ditambahkan (mungkin peran dengan cakupan tersebut sudah aktif).',
     };
   }
 
@@ -607,12 +980,65 @@ export async function assignUserRoleAction(
     action: 'user_role.assigned',
     entity_type: 'profile',
     entity_id: parsed.data.userId,
-    region_id: parsed.data.regionId,
-    metadata: { roleId: parsed.data.roleId },
+    region_id: effectiveRegionId,
+    metadata: { roleCode: roleRow.code, roleId: parsed.data.roleId, teamId: effectiveTeamId },
   });
 
   revalidatePath('/admin/participants');
   return { ok: true, message: 'Peran baru berhasil ditetapkan untuk pengguna.' };
+}
+
+export async function revokeUserRoleAction(
+  _previous: GovernanceActionState,
+  formData: FormData,
+): Promise<GovernanceActionState> {
+  const admin = await requireWorkspaceAccess('/admin/participants');
+  const parsed = z.object({ userRoleId: z.string().uuid() }).safeParse({
+    userRoleId: formData.get('userRoleId'),
+  });
+  if (!parsed.success) return { ok: false, error: 'ID penugasan peran tidak valid.' };
+
+  const supabase = await createSupabaseServerClient();
+  const { data: targetRole } = await supabase
+    .from('user_roles')
+    .select('id, user_id, region_id, roles(code)')
+    .eq('id', parsed.data.userRoleId)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (!targetRole) return { ok: false, error: 'Penugasan peran aktif tidak ditemukan.' };
+  const roleCode = Array.isArray(targetRole.roles)
+    ? targetRole.roles[0]?.code
+    : (targetRole.roles as { code?: string } | null)?.code;
+
+  if (targetRole.user_id === admin.id && roleCode === 'ADMIN') {
+    return { ok: false, error: 'Administrator tidak dapat mencabut peran ADMIN miliknya sendiri.' };
+  }
+
+  const { error } = await supabase
+    .from('user_roles')
+    .update({ is_active: false })
+    .eq('id', parsed.data.userRoleId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: 'Peran tidak dapat dicabut (pastikan tersisa minimal satu Administrator aktif).',
+    };
+  }
+
+  await supabase.from('audit_logs').insert({
+    actor_id: admin.id,
+    actor_role: 'ADMIN',
+    action: 'user_role.revoked',
+    entity_type: 'profile',
+    entity_id: targetRole.user_id,
+    region_id: targetRole.region_id,
+    metadata: { roleCode, userRoleId: parsed.data.userRoleId },
+  });
+
+  revalidatePath('/admin/participants');
+  return { ok: true, message: 'Peran pengguna berhasil dinonaktifkan.' };
 }
 
 export async function adjustLedgerAction(
@@ -655,10 +1081,16 @@ export async function adjustLedgerAction(
     p_reverses_entry_id: parsed.data.reversesEntryId ?? null,
   });
   if (error) {
+    const raw = error.message.toLowerCase();
     return {
       ok: false,
-      error:
-        'Koreksi ledger gagal diproses. Pastikan peserta aktif memiliki region & entri reversal valid.',
+      error: raw.includes('below zero')
+        ? 'Saldo poin tidak mencukupi: penyesuaian/reversal ditolak karena akan membuat saldo kategori/kompetisi negatif.'
+        : raw.includes('finalized') || raw.includes('archived') || raw.includes('status')
+          ? 'Kompetisi yang sedang dijeda, draf, atau sudah difinalisasi tidak menerima koreksi poin baru.'
+          : raw.includes('self')
+            ? 'Administrator tidak dapat menyesuaikan atau membalik entri poin miliknya sendiri.'
+            : 'Koreksi catatan poin gagal diproses. Pastikan peserta aktif & entri sumber valid.',
     };
   }
 
@@ -666,7 +1098,8 @@ export async function adjustLedgerAction(
   revalidatePath('/admin');
   revalidatePath('/employee');
   revalidatePath('/employee/leaderboard');
-  return { ok: true, message: 'Koreksi ledger berhasil dicatat sebagai entri append-only.' };
+  revalidatePath('/employee/rewards');
+  return { ok: true, message: 'Koreksi poin resmi berhasil dicatat secara permanen dan teraudit.' };
 }
 
 export async function createRewardAction(
@@ -691,6 +1124,8 @@ export async function createRewardAction(
         'incentive_placeholder',
       ]),
       minPointsRequired: z.coerce.number().int().nonnegative().optional(),
+      maxRankRequired: z.coerce.number().int().positive().optional(),
+      requiresFinalizedCampaign: z.boolean().default(false),
       quota: z.coerce.number().int().positive().optional(),
     })
     .safeParse({
@@ -701,11 +1136,22 @@ export async function createRewardAction(
       rewardType: formData.get('rewardType') ?? 'recognition',
       minPointsRequired:
         formData.get('minPointsRequired') === '' ? undefined : formData.get('minPointsRequired'),
+      maxRankRequired:
+        formData.get('maxRankRequired') === '' || formData.get('maxRankRequired') === null
+          ? undefined
+          : formData.get('maxRankRequired'),
+      requiresFinalizedCampaign: formData.get('requiresFinalizedCampaign') === 'true',
       quota: formData.get('quota') === '' ? undefined : formData.get('quota'),
     });
 
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Data reward tidak valid.' };
+  }
+  if (parsed.data.maxRankRequired && !parsed.data.campaignId) {
+    return {
+      ok: false,
+      error: 'Reward berbasis peringkat harus ditautkan ke kompetisi tertentu.',
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -718,6 +1164,9 @@ export async function createRewardAction(
       description: parsed.data.description,
       reward_type: parsed.data.rewardType,
       min_points_required: parsed.data.minPointsRequired ?? null,
+      max_rank_required: parsed.data.maxRankRequired ?? null,
+      requires_finalized_campaign:
+        parsed.data.requiresFinalizedCampaign || Boolean(parsed.data.maxRankRequired),
       quota: parsed.data.quota ?? null,
       is_placeholder_demo: true,
       is_active: true,
@@ -736,12 +1185,60 @@ export async function createRewardAction(
     action: 'reward.created',
     entity_type: 'reward',
     entity_id: reward.id,
-    metadata: { code: parsed.data.code, title: parsed.data.title },
+    metadata: {
+      code: parsed.data.code,
+      title: parsed.data.title,
+      maxRankRequired: parsed.data.maxRankRequired ?? null,
+    },
   });
 
   revalidatePath('/admin/rewards');
   revalidatePath('/employee/rewards');
-  return { ok: true, message: 'Reward baru berhasil ditambahkan ke katalog.' };
+  return { ok: true, message: 'Program reward baru berhasil ditambahkan ke katalog.' };
+}
+
+export async function toggleRewardActiveAction(
+  _previous: GovernanceActionState,
+  formData: FormData,
+): Promise<GovernanceActionState> {
+  const admin = await requireWorkspaceAccess('/admin/rewards');
+  const parsed = z
+    .object({
+      rewardId: z.string().uuid(),
+      isActive: z.enum(['true', 'false']),
+    })
+    .safeParse({
+      rewardId: formData.get('rewardId'),
+      isActive: formData.get('isActive'),
+    });
+
+  if (!parsed.success) return { ok: false, error: 'Permintaan reward tidak valid.' };
+  const nextActive = parsed.data.isActive === 'true';
+
+  const supabase = await createSupabaseServerClient();
+  const { data: updated, error } = await supabase
+    .from('rewards')
+    .update({ is_active: nextActive })
+    .eq('id', parsed.data.rewardId)
+    .select('id')
+    .maybeSingle();
+
+  if (error || !updated) {
+    return { ok: false, error: 'Status reward katalog gagal diperbarui.' };
+  }
+
+  await supabase.from('audit_logs').insert({
+    actor_id: admin.id,
+    actor_role: 'ADMIN',
+    action: 'reward.updated',
+    entity_type: 'reward',
+    entity_id: parsed.data.rewardId,
+    metadata: { isActive: nextActive },
+  });
+
+  revalidatePath('/admin/rewards');
+  revalidatePath('/employee/rewards');
+  return { ok: true, message: nextActive ? 'Reward diaktifkan kembali.' : 'Reward dinonaktifkan.' };
 }
 
 export async function assignRewardAction(
@@ -749,36 +1246,117 @@ export async function assignRewardAction(
   formData: FormData,
 ): Promise<GovernanceActionState> {
   const user = await requireWorkspaceAccess('/admin/rewards');
-  const schema = z.object({
-    rewardId: z.string().uuid(),
-    campaignId: z.string().uuid(),
-    participantId: z.string().uuid(),
-    notes: z.string().trim().max(2000),
-  });
-  const parsed = schema.safeParse({
-    rewardId: formData.get('rewardId'),
-    campaignId: formData.get('campaignId'),
-    participantId: formData.get('participantId'),
-    notes: formData.get('notes') ?? '',
-  });
-  if (!parsed.success) return { ok: false, error: 'Data penugasan reward tidak valid.' };
+  const parsed = z
+    .object({
+      rewardId: z.string().uuid(),
+      campaignId: z.string().uuid(),
+      participantId: z.string().uuid(),
+      notes: z.string().trim().max(2000),
+    })
+    .safeParse({
+      rewardId: formData.get('rewardId'),
+      campaignId: formData.get('campaignId'),
+      participantId: formData.get('participantId'),
+      notes: formData.get('notes') ?? '',
+    });
+  if (!parsed.success) return { ok: false, error: 'Data penetapan reward tidak valid.' };
+
+  if (parsed.data.participantId === user.id) {
+    return {
+      ok: false,
+      error: 'Administrator tidak dapat menetapkan reward untuk dirinya sendiri.',
+    };
+  }
 
   const supabase = await createSupabaseServerClient();
-  const { data: reward } = await supabase
-    .from('rewards')
-    .select('id,min_points_required,campaign_id,is_active,title')
-    .eq('id', parsed.data.rewardId)
-    .maybeSingle();
+  const [{ data: reward }, { data: campaign }, participantProfile] = await Promise.all([
+    supabase
+      .from('rewards')
+      .select(
+        'id,min_points_required,max_rank_required,requires_finalized_campaign,quota,campaign_id,is_active,title',
+      )
+      .eq('id', parsed.data.rewardId)
+      .maybeSingle(),
+    supabase
+      .from('campaigns')
+      .select('id,title,status')
+      .eq('id', parsed.data.campaignId)
+      .maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('region_id, status')
+      .eq('id', parsed.data.participantId)
+      .maybeSingle(),
+  ]);
+
   if (!reward || !reward.is_active) return { ok: false, error: 'Reward tidak aktif.' };
+  if (reward.campaign_id && reward.campaign_id !== parsed.data.campaignId) {
+    return {
+      ok: false,
+      error: 'Reward hanya berlaku untuk kompetisi yang ditautkan pada katalog.',
+    };
+  }
+  if (!campaign) return { ok: false, error: 'Kompetisi target tidak ditemukan.' };
+  if (
+    (reward.requires_finalized_campaign || reward.max_rank_required) &&
+    campaign.status !== 'finalized'
+  ) {
+    return {
+      ok: false,
+      error: `Reward "${reward.title}" mensyaratkan kompetisi "${campaign.title}" difinalisasi terlebih dahulu.`,
+    };
+  }
 
-  const participantProfile = await supabase
-    .from('profiles')
-    .select('region_id')
-    .eq('id', parsed.data.participantId)
-    .maybeSingle();
+  if (!participantProfile.data?.region_id || participantProfile.data.status !== 'active') {
+    return { ok: false, error: 'Peserta harus memiliki akun aktif dan wilayah yang valid.' };
+  }
 
-  if (!participantProfile.data?.region_id) {
-    return { ok: false, error: 'Peserta tidak memiliki region yang valid.' };
+  if (reward.quota !== null) {
+    const { count: usedQuota } = await supabase
+      .from('reward_awards')
+      .select('id', { count: 'exact', head: true })
+      .eq('reward_id', reward.id)
+      .neq('status', 'revoked');
+    if ((usedQuota ?? 0) >= reward.quota) {
+      return { ok: false, error: `Kuota reward (${reward.quota}) sudah terpenuhi.` };
+    }
+  }
+
+  if (reward.min_points_required !== null) {
+    const { data: balances } = await supabase
+      .from('v_user_point_balances')
+      .select('total_points')
+      .eq('user_id', parsed.data.participantId)
+      .eq('campaign_id', parsed.data.campaignId);
+    const verifiedCampaignPoints = (balances ?? []).reduce(
+      (sum, row) => sum + Number((row as { total_points?: number | null }).total_points ?? 0),
+      0,
+    );
+    if (verifiedCampaignPoints < reward.min_points_required) {
+      return {
+        ok: false,
+        error: `Poin terverifikasi peserta (${verifiedCampaignPoints}) belum memenuhi syarat minimum reward (${reward.min_points_required}).`,
+      };
+    }
+  }
+
+  if (reward.max_rank_required) {
+    const { data: snap } = await supabase
+      .from('leaderboard_snapshots')
+      .select('rank_position')
+      .eq('campaign_id', parsed.data.campaignId)
+      .eq('scope_type', 'master_overall')
+      .eq('user_id', parsed.data.participantId)
+      .order('snapshot_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!snap || snap.rank_position > reward.max_rank_required) {
+      return {
+        ok: false,
+        error: `Peringkat final peserta (${snap ? `#${snap.rank_position}` : 'belum masuk peringkat'}) belum memenuhi syarat top ${reward.max_rank_required}.`,
+      };
+    }
   }
 
   const { data: award, error } = await supabase
@@ -797,9 +1375,16 @@ export async function assignRewardAction(
     .single();
 
   if (error || !award) {
+    const msg = error?.message.toLowerCase() ?? '';
     return {
       ok: false,
-      error: 'Reward tidak dapat ditetapkan. Reward duplikat untuk peserta & campaign ini dicegah.',
+      error: msg.includes('eligible')
+        ? 'Peserta tidak memenuhi syarat kepesertaan pada kompetisi ini.'
+        : msg.includes('rank')
+          ? 'Peringkat final peserta belum memenuhi persyaratan reward.'
+          : msg.includes('finalized')
+            ? 'Kompetisi harus difinalisasi sebelum menetapkan reward ini.'
+            : 'Reward tidak dapat ditetapkan. Duplikasi penetapan untuk peserta & kompetisi ini dicegah.',
     };
   }
 
@@ -829,7 +1414,11 @@ export async function assignRewardAction(
   ]);
 
   revalidatePath('/admin/rewards');
+  revalidatePath('/admin');
   revalidatePath('/employee/rewards');
+  revalidatePath('/employee');
+  revalidatePath('/management');
+  revalidatePath('/management/reports');
   return { ok: true, message: 'Reward berhasil ditetapkan dan notifikasi terkirim.' };
 }
 
@@ -842,10 +1431,12 @@ export async function updateRewardAwardStatusAction(
     .object({
       awardId: z.string().uuid(),
       status: z.enum(['pending_fulfillment', 'awarded', 'fulfilled', 'revoked']),
+      reason: z.string().trim().max(500).optional(),
     })
     .safeParse({
       awardId: formData.get('awardId'),
       status: formData.get('status'),
+      reason: formData.get('reason') || undefined,
     });
 
   if (!parsed.success) {
@@ -853,25 +1444,88 @@ export async function updateRewardAwardStatusAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase
+  const { data: existingAward } = await supabase
     .from('reward_awards')
-    .update({ status: parsed.data.status })
-    .eq('id', parsed.data.awardId);
+    .select('id, status, user_id, region_id, notes, rewards(title)')
+    .eq('id', parsed.data.awardId)
+    .maybeSingle();
 
-  if (error) {
+  if (!existingAward) {
+    return { ok: false, error: 'Data pemberian reward tidak ditemukan.' };
+  }
+
+  const allowedNext = ALLOWED_REWARD_AWARD_TRANSITIONS[existingAward.status] ?? [];
+  if (!allowedNext.includes(parsed.data.status)) {
+    return {
+      ok: false,
+      error: `Perubahan status reward dari ${formatRewardAwardStatusLabel(existingAward.status)} ke ${formatRewardAwardStatusLabel(parsed.data.status)} tidak diizinkan.`,
+    };
+  }
+
+  const nextNotes =
+    parsed.data.status === 'revoked' && parsed.data.reason
+      ? `${existingAward.notes ? `${existingAward.notes} · ` : ''}[Dicabut: ${parsed.data.reason}]`
+      : existingAward.notes;
+
+  const { data: updatedAward, error } = await supabase
+    .from('reward_awards')
+    .update({ status: parsed.data.status, notes: nextNotes })
+    .eq('id', parsed.data.awardId)
+    .select('id')
+    .maybeSingle();
+
+  if (error || !updatedAward) {
     return { ok: false, error: 'Status penghargaan gagal diperbarui.' };
   }
 
-  await supabase.from('audit_logs').insert({
-    actor_id: admin.id,
-    actor_role: 'ADMIN',
-    action: 'reward_award.status_changed',
-    entity_type: 'reward_award',
-    entity_id: parsed.data.awardId,
-    metadata: { status: parsed.data.status },
-  });
+  const rewardRel = Array.isArray(existingAward.rewards)
+    ? existingAward.rewards[0]
+    : existingAward.rewards;
+  const rewardTitle = rewardRel?.title;
+
+  const auditAndNotif: Array<PromiseLike<unknown>> = [
+    supabase.from('audit_logs').insert({
+      actor_id: admin.id,
+      actor_role: 'ADMIN',
+      action: 'reward_award.status_changed',
+      entity_type: 'reward_award',
+      entity_id: parsed.data.awardId,
+      region_id: existingAward.region_id,
+      metadata: {
+        previousStatus: existingAward.status,
+        status: parsed.data.status,
+        reason: parsed.data.reason ?? null,
+      },
+    }),
+  ];
+
+  if (parsed.data.status === 'fulfilled' || parsed.data.status === 'revoked') {
+    auditAndNotif.push(
+      supabase.from('notifications').insert({
+        user_id: existingAward.user_id,
+        type: 'reward_awarded',
+        title:
+          parsed.data.status === 'fulfilled'
+            ? 'Reward Telah Didistribusikan'
+            : 'Penghargaan Dicabut',
+        body:
+          parsed.data.status === 'fulfilled'
+            ? `Penghargaan "${rewardTitle ?? 'Reward Area 3'}" telah ditandai terkirim/diterima.`
+            : `Penghargaan "${rewardTitle ?? 'Reward Area 3'}" dicabut${parsed.data.reason ? `: ${parsed.data.reason}` : '.'}`,
+        entity_type: 'reward_award',
+        entity_id: parsed.data.awardId,
+        is_read: false,
+      }),
+    );
+  }
+
+  await Promise.all(auditAndNotif);
 
   revalidatePath('/admin/rewards');
+  revalidatePath('/admin');
   revalidatePath('/employee/rewards');
+  revalidatePath('/employee');
+  revalidatePath('/management');
+  revalidatePath('/management/reports');
   return { ok: true, message: 'Status distribusi reward berhasil diperbarui.' };
 }

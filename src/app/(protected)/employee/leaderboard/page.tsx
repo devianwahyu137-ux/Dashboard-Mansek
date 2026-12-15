@@ -1,12 +1,23 @@
-import { Award, Medal, Trophy } from 'lucide-react';
+import { Search, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
+import {
+  type LeaderboardDisplayRow,
+  ResponsivePodium,
+} from '@/components/arena/leaderboard-preview';
 import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Label, Select } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
-import { getEmployeeCampaigns, getLeaderboardData } from '@/features/employee/server';
+import { getCompetitionCatalog, getLeaderboardData } from '@/features/employee/server';
+import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,70 +26,152 @@ const PAGE_SIZE = 20;
 export default async function LeaderboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ campaign?: string; region?: string; category?: string; page?: string }>;
+  searchParams: Promise<{
+    campaign?: string;
+    region?: string;
+    category?: string;
+    q?: string;
+    page?: string;
+  }>;
 }) {
   const user = await requireWorkspaceAccess('/employee/leaderboard');
   const params = await searchParams;
   const currentPage = Math.max(1, Number.parseInt(params.page ?? '1', 10) || 1);
+  const searchQuery = params.q?.trim() ?? '';
 
-  const [leaderboard, campaigns] = await Promise.all([
-    getLeaderboardData({
-      campaignId: params.campaign || undefined,
-      regionId: params.region || undefined,
-      categoryId: params.category || undefined,
-    }),
-    getEmployeeCampaigns(),
-  ]);
+  const catalog = await getCompetitionCatalog(user.id);
+  const activeCampaign = catalog.campaigns.find((c) => c.status === 'active');
+  const selectedCampaign =
+    catalog.campaigns.find((c) => c.id === params.campaign) ??
+    activeCampaign ??
+    catalog.campaigns[0];
 
-  const entries = leaderboard.entries;
-  const personal = entries.find(
+  const leaderboard = await getLeaderboardData({
+    campaignId: selectedCampaign?.id,
+    campaignStatus: selectedCampaign?.status,
+    regionId: params.region || undefined,
+    categoryId: params.category || undefined,
+  });
+
+  const allEntries = leaderboard.entries;
+  const personal = allEntries.find(
     (row) => row.is_current_user || row.employee_code === user.employeeCode,
   );
-  const totalPages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+  const isEligibleForCampaign = Boolean(
+    selectedCampaign &&
+    (selectedCampaign.eligibility_mode === 'open_all' ||
+      catalog.enrolledCampaignIds.includes(selectedCampaign.id)),
+  );
+
+  const visibleEntries = searchQuery
+    ? allEntries.filter(
+        (row) =>
+          row.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          row.region_name.toLowerCase().includes(searchQuery.toLowerCase()),
+      )
+    : allEntries;
+
+  const totalPages = Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const pagedEntries = entries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pagedEntries = visibleEntries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const activeCategoryName =
     leaderboard.categories.find((c) => c.id === params.category)?.name ?? 'Master Leaderboard';
 
   function buildScopeUrl(nextCategoryId?: string, nextPage = 1) {
     const query = new URLSearchParams();
-    if (params.campaign) query.set('campaign', params.campaign);
+    if (selectedCampaign?.id) query.set('campaign', selectedCampaign.id);
     if (params.region && !nextCategoryId) query.set('region', params.region);
     if (nextCategoryId) query.set('category', nextCategoryId);
+    if (searchQuery) query.set('q', searchQuery);
     if (nextPage > 1) query.set('page', String(nextPage));
     const qs = query.toString();
     return qs ? `/employee/leaderboard?${qs}` : '/employee/leaderboard';
   }
 
+  const displayPodiumEntries: LeaderboardDisplayRow[] = allEntries
+    .filter((row) => row.total_points > 0)
+    .map((row) => ({
+      userId: row.user_id,
+      rank: row.rank_position,
+      fullName: row.full_name,
+      employeeCode: row.employee_code,
+      regionName: row.region_name,
+      points: row.total_points,
+      approvedCount: row.approved_submission_count,
+      isCurrentUser: row.is_current_user || row.employee_code === user.employeeCode,
+    }));
+
+  type EntryRow = (typeof allEntries)[number];
+
+  const tableColumns: DataTableColumn<EntryRow>[] = [
+    {
+      key: 'rank',
+      header: 'Peringkat',
+      render: (row) => (
+        <span className="font-semibold tabular-nums text-foreground">#{row.rank_position}</span>
+      ),
+    },
+    {
+      key: 'participant',
+      header: 'Peserta',
+      render: (row) => {
+        const isCurrent = row.is_current_user || row.employee_code === user.employeeCode;
+        return (
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-foreground">{row.full_name}</span>
+            {isCurrent ? <Badge variant="navy">Anda</Badge> : null}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'region',
+      header: 'Wilayah',
+      render: (row) => <span className="text-muted-foreground">{row.region_name}</span>,
+    },
+    {
+      key: 'approved',
+      header: 'Disetujui',
+      align: 'right',
+      render: (row) => <span>{row.approved_submission_count}</span>,
+    },
+    {
+      key: 'points',
+      header: 'Poin Terverifikasi',
+      align: 'right',
+      render: (row) => <span className="font-semibold text-foreground">{row.total_points}</span>,
+    },
+  ];
+
   return (
-    <div className="space-y-5">
+    <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Klasemen AREA 3"
-        breadcrumbs={[{ label: 'Ringkasan', href: '/employee' }, { label: 'Klasemen' }]}
+        eyebrow="Klasemen Kompetisi"
+        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Klasemen' }]}
         title={activeCategoryName}
-        description="Peringkat dihitung dari Point Ledger terverifikasi (Master Leaderboard & kategori aktif). Master Leaderboard bukan kategori pengajuan."
-        status={leaderboard.source === 'live_ledger' ? 'Live Point Ledger' : 'Snapshot'}
+        description={`${selectedCampaign ? `${selectedCampaign.title} · ` : ''}Peringkat resmi dihitung dari poin yang telah disetujui. Master Leaderboard merangkum akumulasi poin lintas kategori.`}
+        status={leaderboard.source === 'snapshot' ? 'Hasil Resmi Final' : 'Pembaruan Langsung'}
+        statusVariant={leaderboard.source === 'snapshot' ? 'gold' : 'navy'}
       />
 
       {leaderboard.error ? (
-        <div
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          Klasemen tidak dapat dimuat. {leaderboard.error}
-        </div>
+        <StateBanner
+          tone="error"
+          description={`Klasemen tidak dapat dimuat. ${leaderboard.error}`}
+        />
       ) : null}
 
-      {/* Scope Tabs: Master Leaderboard + Configurable Categories */}
+      {/* Scope Tabs */}
       <nav aria-label="Pilih cakupan leaderboard" className="flex flex-wrap gap-2">
         <Link
           href={buildScopeUrl(undefined, 1)}
-          className={`inline-flex min-h-10 items-center rounded-md border px-3.5 text-sm font-medium transition-colors ${
+          className={cn(
+            'inline-flex min-h-10 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors',
             !params.category
-              ? 'border-brand-gold/50 bg-accent text-accent-foreground'
-              : 'border-border bg-card hover:bg-muted'
-          }`}
+              ? 'border-primary/30 bg-primary text-primary-foreground'
+              : 'border-border bg-card text-foreground hover:bg-muted/70',
+          )}
         >
           Master Leaderboard
         </Link>
@@ -86,54 +179,48 @@ export default async function LeaderboardPage({
           <Link
             key={cat.id}
             href={buildScopeUrl(cat.id, 1)}
-            className={`inline-flex min-h-10 items-center rounded-md border px-3.5 text-sm font-medium transition-colors ${
+            className={cn(
+              'inline-flex min-h-10 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors',
               params.category === cat.id
-                ? 'border-brand-gold/50 bg-accent text-accent-foreground'
-                : 'border-border bg-card hover:bg-muted'
-            }`}
+                ? 'border-primary/30 bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground hover:bg-muted/70',
+            )}
           >
             {cat.name}
           </Link>
         ))}
       </nav>
 
-      {/* Campaign & Regional Filters */}
-      <form
+      {/* Filters + Search Synchronized on Selected Campaign */}
+      <FilterBar
         action="/employee/leaderboard"
-        className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_1fr_1fr_auto]"
       >
         {params.category ? <input type="hidden" name="category" value={params.category} /> : null}
         <div className="space-y-1.5">
-          <label htmlFor="campaign" className="text-xs font-medium text-muted-foreground">
-            Filter Campaign
-          </label>
-          <select
-            id="campaign"
-            name="campaign"
-            defaultValue={params.campaign ?? ''}
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-          >
-            <option value="">Semua Campaign</option>
-            {campaigns.data.map((campaign) => (
+          <Label htmlFor="campaign" className="text-xs text-muted-foreground">
+            Kompetisi
+          </Label>
+          <Select id="campaign" name="campaign" defaultValue={selectedCampaign?.id ?? ''}>
+            {catalog.campaigns.map((campaign) => (
               <option key={campaign.id} value={campaign.id}>
                 {campaign.title}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="region" className="text-xs font-medium text-muted-foreground">
-            Filter Region (sesuai otorisasi)
-          </label>
-          <select
+          <Label htmlFor="region" className="text-xs text-muted-foreground">
+            Wilayah (sesuai otorisasi)
+          </Label>
+          <Select
             id="region"
             name="region"
             defaultValue={params.region ?? ''}
             disabled={Boolean(params.category)}
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
           >
-            <option value="">Semua Region</option>
+            <option value="">Semua Wilayah</option>
             {leaderboard.regions
               .filter((reg) => !user.regionId || reg.id === user.regionId)
               .map((region) => (
@@ -141,175 +228,131 @@ export default async function LeaderboardPage({
                   {region.name}
                 </option>
               ))}
-          </select>
+          </Select>
+          {params.category ? (
+            <p className="text-[11px] text-muted-foreground">
+              Filter wilayah hanya berlaku pada Master Leaderboard.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="q" className="text-xs text-muted-foreground">
+            Cari Peserta
+          </Label>
+          <Input
+            id="q"
+            name="q"
+            defaultValue={searchQuery}
+            placeholder="Nama peserta atau wilayah..."
+          />
         </div>
 
         <div className="flex items-end">
-          <button
-            type="submit"
-            className="min-h-11 w-full rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground lg:w-auto"
-          >
-            Terapkan Filter
-          </button>
+          <Button type="submit" size="lg" className="w-full lg:w-auto">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            <span>Tampilkan</span>
+          </Button>
         </div>
-      </form>
+      </FilterBar>
 
-      {/* Personal Rank Highlight (Always visible even beyond page 1) */}
-      <div className="flex flex-col gap-2 rounded-lg border border-brand-gold/40 bg-accent/55 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent-foreground">
-            Posisi Anda pada {activeCategoryName}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Aturan seri (tie-breaking): Poin tertinggi → pengajuan disetujui terbanyak → waktu
-            perolehan terawal.
-          </p>
-        </div>
-        <p className="font-mono text-lg font-bold tabular-nums shrink-0">
-          {personal
-            ? `#${personal.rank_position} · ${personal.total_points} poin`
-            : 'Belum tercatat'}
-        </p>
-      </div>
+      {/* Personal Rank Summary + Demo Tie-Break Designation */}
+      <StateBanner
+        tone="warning"
+        title={`Posisi Anda pada ${activeCategoryName}${selectedCampaign ? ` — ${selectedCampaign.title}` : ''}`}
+        description="Aturan seri demo (sementara): total poin tertinggi → pencapaian disetujui terbanyak → waktu perolehan terawal. Peringkat menampilkan seluruh peserta eligible kompetisi terpilih (termasuk peserta eligible dengan 0 poin)."
+        action={
+          <div className="text-left sm:text-right">
+            <p className="text-lg font-semibold tabular-nums text-foreground">
+              {personal && personal.total_points > 0
+                ? `#${personal.rank_position} · ${personal.total_points} poin`
+                : personal || isEligibleForCampaign
+                  ? '0 poin · Peserta Terdaftar'
+                  : 'Belum terdaftar'}
+            </p>
+            {(!personal || personal.total_points === 0) && isEligibleForCampaign ? (
+              <Link
+                href={
+                  selectedCampaign
+                    ? `/employee/submissions/new?campaign=${selectedCampaign.id}`
+                    : '/employee/submissions/new'
+                }
+                className="text-xs font-medium text-primary underline-offset-2 hover:underline dark:text-brand-gold"
+              >
+                Ajukan pencapaian pertama
+              </Link>
+            ) : null}
+          </div>
+        }
+      />
 
-      {entries.length ? (
-        <div className="space-y-5">
-          {/* Top-3 Podium */}
-          <section aria-label="Podium 3 Besar" className="grid gap-3 md:grid-cols-3">
-            {[0, 1, 2].map((idx) => {
-              const row = entries[idx];
-              if (!row) return null;
-              const isFirst = idx === 0;
-              return (
-                <Card
-                  key={row.user_id}
-                  className={isFirst ? 'border-brand-gold/60 bg-accent/25' : undefined}
-                >
-                  <CardContent className="flex items-center justify-between gap-3 p-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md border ${
-                          isFirst
-                            ? 'border-brand-gold/50 bg-brand-navy text-brand-gold'
-                            : 'border-border bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {isFirst ? (
-                          <Trophy className="h-5 w-5" />
-                        ) : idx === 1 ? (
-                          <Medal className="h-5 w-5" />
-                        ) : (
-                          <Award className="h-5 w-5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-mono text-xs font-semibold text-muted-foreground">
-                          Peringkat #{row.rank_position}
-                        </p>
-                        <p className="truncate font-semibold">{row.full_name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {row.region_name} · {row.approved_submission_count} disetujui
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="font-mono text-xl font-bold tabular-nums">{row.total_points}</p>
-                      <p className="text-[11px] text-muted-foreground">poin</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </section>
+      {allEntries.length ? (
+        <div className="space-y-6">
+          <ResponsivePodium entries={displayPodiumEntries} />
 
-          {/* Ranking List: Mobile Cards + Desktop Table */}
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle>Daftar Peringkat Lengkap</CardTitle>
+          <Card className="overflow-hidden">
+            <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
+              <div>
+                <CardTitle>Daftar Peringkat ({visibleEntries.length})</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {selectedCampaign?.title ?? 'Kompetisi Aktif'}
+                  {searchQuery ? ` · Pencarian: "${searchQuery}"` : ''}
+                </p>
+              </div>
               <Badge variant="default">
                 Halaman {safePage} / {totalPages}
               </Badge>
             </CardHeader>
             <CardContent className="p-0">
-              {/* Mobile Cards */}
-              <div className="divide-y divide-border md:hidden">
-                {pagedEntries.map((row) => {
-                  const highlighted =
-                    row.is_current_user || row.employee_code === user.employeeCode;
-                  return (
-                    <div
-                      key={row.user_id}
-                      className={`flex items-center justify-between gap-3 px-4 py-3.5 ${
-                        highlighted ? 'bg-accent/55' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-mono text-sm font-bold tabular-nums w-8 shrink-0">
-                          #{row.rank_position}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">{row.full_name}</p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {row.region_name} · {row.employee_code}
+              {pagedEntries.length ? (
+                <DataTable
+                  rows={pagedEntries}
+                  rowKey={(row) => row.user_id}
+                  columns={tableColumns}
+                  caption={`Daftar peringkat ${activeCategoryName}`}
+                  renderMobileCard={(row) => {
+                    const highlighted =
+                      row.is_current_user || row.employee_code === user.employeeCode;
+                    return (
+                      <div
+                        className={cn(
+                          'flex items-center justify-between gap-3 rounded-lg p-1',
+                          highlighted && 'bg-accent/45',
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="w-8 shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                            #{row.rank_position}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-foreground">
+                                {row.full_name}
+                              </p>
+                              {highlighted ? <Badge variant="navy">Anda</Badge> : null}
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {row.region_name}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <p className="text-sm font-semibold text-foreground">
+                            {row.total_points} poin
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {row.approved_submission_count} disetujui
                           </p>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-mono text-sm font-bold tabular-nums">
-                          {row.total_points}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {row.approved_submission_count} disetujui
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Table */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="px-5 py-3 font-medium">Peringkat</th>
-                      <th className="px-5 py-3 font-medium">Peserta</th>
-                      <th className="px-5 py-3 font-medium">Region</th>
-                      <th className="px-5 py-3 text-right font-medium">Disetujui</th>
-                      <th className="px-5 py-3 text-right font-medium">Total Poin</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {pagedEntries.map((row) => {
-                      const highlighted =
-                        row.is_current_user || row.employee_code === user.employeeCode;
-                      return (
-                        <tr
-                          key={row.user_id}
-                          className={highlighted ? 'bg-accent/55 font-medium' : undefined}
-                        >
-                          <td className="px-5 py-3.5 font-mono font-semibold tabular-nums">
-                            #{row.rank_position}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <p className="font-medium">{row.full_name}</p>
-                            <p className="font-mono text-xs text-muted-foreground">
-                              {row.employee_code}
-                            </p>
-                          </td>
-                          <td className="px-5 py-3.5 text-muted-foreground">{row.region_name}</td>
-                          <td className="px-5 py-3.5 text-right font-mono tabular-nums">
-                            {row.approved_submission_count}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-mono font-semibold tabular-nums">
-                            {row.total_points}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    );
+                  }}
+                />
+              ) : (
+                <p className="p-8 text-center text-sm text-muted-foreground">
+                  Tidak ada peserta yang cocok dengan kata kunci pencarian.
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -318,21 +361,25 @@ export default async function LeaderboardPage({
               <Link
                 href={buildScopeUrl(params.category, Math.max(1, safePage - 1))}
                 aria-disabled={safePage <= 1}
-                className={`inline-flex min-h-10 items-center rounded-md border border-border bg-card px-4 text-sm font-medium ${
-                  safePage <= 1 ? 'pointer-events-none opacity-50' : 'hover:bg-muted'
-                }`}
+                tabIndex={safePage <= 1 ? -1 : undefined}
+                className={cn(
+                  buttonVariants({ variant: 'outline' }),
+                  safePage <= 1 && 'pointer-events-none opacity-50',
+                )}
               >
                 Sebelumnya
               </Link>
-              <span className="font-mono text-xs text-muted-foreground">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 Halaman {safePage} dari {totalPages}
               </span>
               <Link
                 href={buildScopeUrl(params.category, Math.min(totalPages, safePage + 1))}
                 aria-disabled={safePage >= totalPages}
-                className={`inline-flex min-h-10 items-center rounded-md border border-border bg-card px-4 text-sm font-medium ${
-                  safePage >= totalPages ? 'pointer-events-none opacity-50' : 'hover:bg-muted'
-                }`}
+                tabIndex={safePage >= totalPages ? -1 : undefined}
+                className={cn(
+                  buttonVariants({ variant: 'outline' }),
+                  safePage >= totalPages && 'pointer-events-none opacity-50',
+                )}
               >
                 Berikutnya
               </Link>
@@ -343,9 +390,9 @@ export default async function LeaderboardPage({
         <EmptyState
           icon={Trophy}
           title="Klasemen belum tersedia"
-          description="Ranking akan muncul otomatis setelah ada pengajuan yang disetujui pada Point Ledger."
+          description="Ranking kompetisi ini akan tampil otomatis setelah ada pengajuan yang disetujui."
         />
       )}
-    </div>
+    </ContentContainer>
   );
 }

@@ -25,6 +25,7 @@ describe('Asia/Jakarta timezone and campaign deadline helpers', () => {
     expect(formatted).toContain('WIB');
     expect(formatted).toContain('19');
     expect(formatJakartaDateOnly('2026-12-14T18:00:00.000Z', 'id-ID')).toContain('15');
+    expect(formatJakartaDateTime('invalid-date')).toBe('—');
     expect(toJakartaDateInputValue('2026-12-14T18:00:00.000Z')).toBe('2026-12-15');
   });
 

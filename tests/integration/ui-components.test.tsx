@@ -1,8 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Award } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { MetricCard } from '@/components/ui/metric-card';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { SubmissionForm } from '@/features/submissions/components/submission-form';
 
@@ -10,7 +15,7 @@ vi.mock('@/features/submissions/actions', () => ({
   createSubmissionAction: vi.fn().mockResolvedValue({ ok: false, error: 'Recoverable test error' }),
 }));
 
-describe('Phase 02-04 shared & submission UI components', () => {
+describe('Sprint 02 design system & shared UI components', () => {
   it('renders semantic Indonesian StatusBadge labels', () => {
     render(
       <div>
@@ -27,11 +32,43 @@ describe('Phase 02-04 shared & submission UI components', () => {
     expect(screen.getByText('Difinalisasi')).toBeTruthy();
   });
 
-  it('renders accessible ProgressBar percentages', () => {
-    render(<ProgressBar label="Progres Reward" value={150} max={200} />);
+  it('renders accessible ProgressBar percentages and MetricCard values', () => {
+    render(
+      <div>
+        <MetricCard label="Poin Terverifikasi" value="350" detail="Akumulasi resmi" />
+        <ProgressBar label="Progres Reward" value={150} max={200} />
+      </div>,
+    );
+    expect(screen.getByText('Poin Terverifikasi')).toBeTruthy();
+    expect(screen.getByText('350')).toBeTruthy();
     const bar = screen.getByRole('progressbar', { name: 'Progres Reward' });
     expect(bar.getAttribute('aria-valuenow')).toBe('75');
     expect(screen.getByText('150 / 200 (75%)')).toBeTruthy();
+  });
+
+  it('renders FeaturedCampaignHero, StateBanner, and EmptyState consistently', () => {
+    render(
+      <div>
+        <FeaturedCampaignHero
+          campaignId="camp-1"
+          title="Year-End Championship 2026"
+          description="Deskripsi kompetisi demo"
+          deadlineLabel="31 Des 2026"
+          isDemo
+          verifiedPoints={120}
+          targetPoints={200}
+          targetLabel="Target Milestone"
+          categories={['Trading Saham', 'General Event']}
+        />
+        <StateBanner tone="denied" title="Akses Dibatasi" description="Scope tidak sesuai" />
+        <EmptyState icon={Award} title="Belum ada data" description="Kirim pencapaian baru." />
+      </div>,
+    );
+
+    expect(screen.getByText('Year-End Championship 2026')).toBeTruthy();
+    expect(screen.getByText('Demo Sintetis')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Akses Dibatasi');
+    expect(screen.getByText('Belum ada data')).toBeTruthy();
   });
 
   it('handles ConfirmDialog confirmation and cancellation cleanly', () => {
@@ -104,7 +141,66 @@ describe('Phase 02-04 shared & submission UI components', () => {
     );
 
     const qtyInput = screen.getByLabelText(/Kuantitas \/ Nilai Pencapaian/i);
+    expect(screen.getByText('Estimasi belum dapat dihitung')).toBeTruthy();
     fireEvent.change(qtyInput, { target: { value: '3' } });
     expect(screen.getByText('120 poin')).toBeTruthy();
+    expect(
+      screen.getByText(/Poin akan masuk ke klasemen setelah pengajuan disetujui/i),
+    ).toBeTruthy();
+  });
+
+  it('hides quantity field for simple fixed rules and auto-populates title', () => {
+    render(
+      <SubmissionForm
+        initialIdempotencyKey="11111111-1111-4111-8111-111111111112"
+        defaultOccurredAt="2026-12-15"
+        campaigns={[
+          {
+            id: '50000000-0000-4000-8000-000000000001',
+            code: 'YEC-2026',
+            title: 'Year-End Championship 2026',
+            description: 'Demo campaign',
+            status: 'active',
+            starts_at: '2026-09-30T17:00:00Z',
+            ends_at: '2026-12-31T16:59:59Z',
+            submission_deadline_at: '2026-12-31T16:59:59Z',
+            eligibility_mode: 'open_all',
+            is_placeholder_demo: true,
+          },
+        ]}
+        activities={[
+          {
+            id: '70000000-0000-4000-8000-000000000002',
+            campaign_id: '50000000-0000-4000-8000-000000000001',
+            category_id: '60000000-0000-4000-8000-000000000002',
+            code: 'YEC_GENERAL_EVENT_SESSION',
+            name: 'Partisipasi Event Area 3 (Demo)',
+            description: 'Demo fixed event',
+            requires_attachment: false,
+            categories: {
+              id: '60000000-0000-4000-8000-000000000002',
+              code: 'GENERAL_EVENT',
+              name: 'General Event',
+            },
+            point_rules: [
+              {
+                id: '80000000-0000-4000-8000-000000000002',
+                rule_name: 'Fictional Demo Rule — General Event v1',
+                base_points: 50,
+                max_points: 200,
+                scoring_mode: 'fixed',
+                rule_type: 'fixed',
+                is_placeholder_demo: true,
+                is_active: true,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/Kuantitas \/ Nilai Pencapaian/i)).toBeNull();
+    expect(screen.getByDisplayValue('Partisipasi Event Area 3 (2026-12-15)')).toBeTruthy();
+    expect(screen.getByText('50 poin')).toBeTruthy();
   });
 });

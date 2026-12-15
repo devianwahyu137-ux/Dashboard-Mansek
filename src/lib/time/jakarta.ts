@@ -7,7 +7,7 @@ export function formatJakartaDateTime(
 ): string {
   const date = typeof input === 'string' ? new Date(input) : input;
   if (Number.isNaN(date.getTime())) {
-    throw new Error('Invalid date provided to formatJakartaDateTime.');
+    return '—';
   }
 
   const formatted = new Intl.DateTimeFormat(locale, {
@@ -91,6 +91,18 @@ export function jakartaWallTimeToUtcIso(jakartaLocalIso: string): string {
   }
 
   return date.toISOString();
+}
+
+/** Safe wrapper for form/filter YYYY-MM-DD inputs anchored to Asia/Jakarta time. */
+export function safeJakartaDateToUtcIso(
+  dateOnly: string,
+  timeOfDay: '00:00:00' | '12:00:00' | '23:59:59' = '00:00:00',
+): string | null {
+  try {
+    return jakartaWallTimeToUtcIso(`${dateOnly.trim()}T${timeOfDay}`);
+  } catch {
+    return null;
+  }
 }
 
 /** Evaluates whether a UTC instant falls within [startsAt, deadlineAt] inclusive. */

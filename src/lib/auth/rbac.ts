@@ -43,13 +43,14 @@ export const PROTECTED_ROUTE_ROLES: ReadonlyArray<{
 }> = [
   { prefix: '/admin', allowed: ['ADMIN'] },
   { prefix: '/management', allowed: ['MANAGEMENT'] },
-  { prefix: '/reviewer', allowed: ['REVIEWER'] },
+  { prefix: '/reviewer', allowed: ['REVIEWER', 'ADMIN'] },
   { prefix: '/employee', allowed: ['EMPLOYEE'] },
 ];
 
 export function isProtectedPath(pathname: string): boolean {
   return (
     pathname === '/dashboard' ||
+    pathname === '/profile' ||
     PROTECTED_ROUTE_ROLES.some(
       (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
     )
@@ -81,7 +82,7 @@ export function canAccessRoute(roleCodes: readonly RoleCode[], pathname: string)
   );
 
   if (!matched) {
-    return pathname === '/dashboard';
+    return pathname === '/dashboard' || pathname === '/profile';
   }
 
   return matched.allowed.some((role) => roleCodes.includes(role));

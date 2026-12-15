@@ -1,7 +1,10 @@
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
 import { PageHeader } from '@/components/ui/page-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getEmployeeSubmission } from '@/features/employee/server';
 import { RevisionForm } from '@/features/submissions/components/revision-form';
@@ -10,30 +13,30 @@ import { toJakartaDateInputValue } from '@/lib/time/jakarta';
 export const dynamic = 'force-dynamic';
 
 export default async function RevisionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireWorkspaceAccess('/employee/submissions');
+  const user = await requireWorkspaceAccess('/employee/submissions');
   const { id } = await params;
-  const result = await getEmployeeSubmission(id);
+  const result = await getEmployeeSubmission(id, user.id);
 
   if (result.error || !result.data || result.data.status !== 'revision_requested') {
     return (
-      <div>
+      <ContentContainer variant="form" className="space-y-6">
         <PageHeader
           eyebrow="Revisi Pengajuan"
           breadcrumbs={[
-            { label: 'Ringkasan', href: '/employee' },
-            { label: 'Pengajuan', href: '/employee/submissions' },
+            { label: 'Beranda', href: '/employee' },
+            { label: 'Aktivitas Saya', href: '/employee/submissions' },
             { label: 'Revisi' },
           ]}
           title="Revisi Tidak Tersedia"
         />
-        <div
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          {result.error ??
-            'Hanya pengajuan milik Anda yang berstatus Perlu Revisi yang dapat diubah dan diajukan ulang.'}
-        </div>
-      </div>
+        <StateBanner
+          tone="denied"
+          description={
+            result.error ??
+            'Hanya pengajuan milik Anda yang berstatus Perlu Revisi yang dapat diubah dan diajukan ulang.'
+          }
+        />
+      </ContentContainer>
     );
   }
 
@@ -43,13 +46,25 @@ export default async function RevisionPage({ params }: { params: Promise<{ id: s
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .find((item) => item.notes)?.notes ?? null;
 
+  const activityRel = Array.isArray(submission.activities)
+    ? submission.activities[0]
+    : submission.activities;
+  const categoryRel = !activityRel
+    ? null
+    : Array.isArray(activityRel.categories)
+      ? activityRel.categories[0]
+      : activityRel.categories;
+  const ruleRel = Array.isArray(submission.point_rules)
+    ? submission.point_rules[0]
+    : submission.point_rules;
+
   return (
-    <div>
+    <ContentContainer variant="form" className="space-y-6">
       <PageHeader
         eyebrow="Revisi Pengajuan"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/employee' },
-          { label: 'Pengajuan', href: '/employee/submissions' },
+          { label: 'Beranda', href: '/employee' },
+          { label: 'Aktivitas Saya', href: '/employee/submissions' },
           { label: 'Detail', href: `/employee/submissions/${submission.id}` },
           { label: 'Revisi' },
         ]}
@@ -58,7 +73,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ id: s
         actions={
           <Link
             href={`/employee/submissions/${submission.id}`}
-            className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
+            className={buttonVariants({ variant: 'outline' })}
           >
             Kembali ke Detail
           </Link>
@@ -78,9 +93,13 @@ export default async function RevisionPage({ params }: { params: Promise<{ id: s
                 : ''
             }
             latestReviewerNote={latestNote}
+            categoryCode={categoryRel?.code}
+            categoryName={categoryRel?.name}
+            requiresAttachment={Boolean(activityRel?.requires_attachment)}
+            pointRule={ruleRel ?? null}
           />
         </CardContent>
       </Card>
-    </div>
+    </ContentContainer>
   );
 }

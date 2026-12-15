@@ -1,25 +1,27 @@
 'use client';
 
+import { RotateCcw } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { StateBanner } from '@/components/ui/state-banner';
+
 export default function EmployeeError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
   return (
-    <div className="rounded-md border border-destructive/30 bg-destructive/10 p-5" role="alert">
-      <h1 className="text-base font-semibold">Workspace employee tidak dapat dimuat</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {error.message || 'Terjadi kendala saat mengambil data.'}
-      </p>
-      <button
-        type="button"
-        onClick={reset}
-        className="mt-4 min-h-11 rounded-md border border-border bg-card px-4 text-sm font-medium hover:bg-muted"
-      >
-        Coba Lagi
-      </button>
-    </div>
+    <StateBanner
+      tone="error"
+      title="Data Participant Hub tidak dapat dimuat"
+      description="Terjadi kendala saat mengambil data terbaru dari server. Silakan muat ulang."
+      action={
+        <Button type="button" variant="outline" onClick={reset} className="gap-2">
+          <RotateCcw className="h-4 w-4" />
+          <span>Coba Lagi</span>
+        </Button>
+      }
+    />
   );
 }

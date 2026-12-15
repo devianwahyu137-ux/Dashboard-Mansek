@@ -25,9 +25,10 @@ const THEME_INIT_SCRIPT = `
 (function() {
   try {
     var saved = window.localStorage.getItem('area3-theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (saved === 'dark' || (!saved && prefersDark)) {
+    if (saved === 'dark') {
       document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
     }
   } catch (e) {}
 })();

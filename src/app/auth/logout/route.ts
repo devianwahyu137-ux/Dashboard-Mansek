@@ -7,6 +7,10 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 export async function POST(request: Request) {
   const origin = request.headers.get('origin');
   const host = request.headers.get('host');
+  const secFetchSite = request.headers.get('sec-fetch-site');
+  if (secFetchSite === 'cross-site') {
+    return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   if (origin && host) {
     try {
       const originHost = new URL(origin).host;

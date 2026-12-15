@@ -19,7 +19,7 @@ export default function GlobalError({
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center justify-center rounded-md bg-[#E7BD73] px-4 py-2 text-sm font-medium text-[#0C192B]"
+            className="inline-flex min-h-11 items-center justify-center rounded-md bg-[#E7BD73] px-4 py-2 text-sm font-medium text-[#0C192B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#14283E]"
           >
             Coba Lagi
           </button>

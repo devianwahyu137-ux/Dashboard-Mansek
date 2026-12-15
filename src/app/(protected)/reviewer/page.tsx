@@ -1,117 +1,166 @@
 import { CheckSquare, Clock3, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 
+import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
+import { EmptyState } from '@/components/ui/empty-state';
 import { MetricCard } from '@/components/ui/metric-card';
 import { PageHeader } from '@/components/ui/page-header';
+import { SectionHeader } from '@/components/ui/section-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getReviewerQueue } from '@/features/governance/server';
+import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ReviewerWorkspacePage() {
   const user = await requireWorkspaceAccess('/reviewer');
-  const queue = await getReviewerQueue();
-  const pending = queue.data.filter(
-    (row) => row.status === 'submitted' || row.status === 'under_review',
-  ).length;
-  const revisions = queue.data.filter((row) => row.status === 'revision_requested').length;
+  const roles = getUniqueRoleCodes(user);
+  const queue = await getReviewerQueue({ statusGroup: 'pending', pageSize: 8 });
 
   return (
-    <div className="space-y-5">
+    <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Workspace Reviewer"
-        title={`Antrean Verifikasi — ${user.fullName}`}
-        description={`Akses dibatasi pada region/tim yang ditugaskan (${user.regionName ?? 'Area 3'}). Pengajuan milik reviewer sendiri ditolak oleh server & database.`}
-        status="Reviewer"
+        eyebrow="Control Center"
+        title={`Ringkasan Peninjau — ${user.fullName}`}
+        description={`Akses verifikasi dibatasi pada wilayah kerja yang ditugaskan (${user.regionName ?? 'Area 3'}). Pengajuan milik sendiri otomatis diblokir oleh sistem.`}
+        status="Peninjau"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {roles.includes('ADMIN') ? (
+              <Link href="/admin" className={buttonVariants({ variant: 'outline' })}>
+                Ringkasan Admin
+              </Link>
+            ) : roles.includes('MANAGEMENT') ? (
+              <Link href="/management" className={buttonVariants({ variant: 'outline' })}>
+                Ringkasan Eksekutif
+              </Link>
+            ) : null}
+            <Link href="/reviewer/queue" className={buttonVariants()}>
+              <CheckSquare className="h-4 w-4" aria-hidden="true" />
+              <span>Buka Pusat Persetujuan</span>
+            </Link>
+          </div>
+        }
       />
 
       {queue.error ? (
-        <div
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          Antrean tidak dapat dimuat. {queue.error}
-        </div>
+        <StateBanner tone="error" title="Antrean belum dapat dimuat" description={queue.error} />
       ) : null}
 
-      <section className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3">
+      <section
+        aria-label="Ringkasan beban kerja peninjau"
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
+      >
         <MetricCard
-          label="Menunggu Review"
-          value={String(pending)}
-          detail="Status submitted / under review"
+          label="Menunggu Keputusan"
+          value={String(queue.counts.pending)}
+          detail="Klaim baru siap ditinjau"
           icon={Clock3}
+          accent="navy"
+        />
+        <MetricCard
+          label="Menunggu Revisi Peserta"
+          value={String(queue.counts.revision)}
+          detail="Telah dikembalikan untuk perbaikan"
+          icon={RotateCcw}
           accent="gold"
         />
         <MetricCard
-          label="Menunggu Revisi"
-          value={String(revisions)}
-          detail="Dikembalikan ke peserta"
-          icon={RotateCcw}
-        />
-        <MetricCard
-          label="Total Antrean Terlihat"
-          value={String(queue.data.length)}
-          detail="Sesuai scope regional/tim"
+          label="Total Selesai Ditinjau"
+          value={String(queue.counts.completed)}
+          detail="Disetujui atau ditolak dalam cakupan"
           icon={CheckSquare}
           accent="success"
         />
       </section>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-2">
-          <CardTitle>Antrean Prioritas</CardTitle>
-          <Link
-            href="/reviewer/queue"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
-          >
-            Kelola Antrean Lengkap
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {queue.data.length ? (
-            <div className="divide-y divide-border">
-              {queue.data.slice(0, 8).map((row) => {
-                const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-                const region = Array.isArray(row.regions) ? row.regions[0] : row.regions;
-                return (
-                  <Link
-                    key={row.id}
-                    href={`/reviewer/queue/${row.id}`}
-                    className="flex min-h-16 flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between hover:bg-muted/35 rounded-sm px-1 -mx-1"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{row.title}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {profile?.full_name ?? 'Peserta'} · {region?.name ?? 'Region'} ·{' '}
-                        {row.submitted_at ? formatJakartaDateTime(row.submitted_at) : '—'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <StatusBadge status={row.status} />
-                      <span className="font-mono text-xs font-semibold tabular-nums">
-                        Est. {row.claimed_points}
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Tidak ada pengajuan pada scope Anda saat ini.
-            </p>
-          )}
-          <Link
-            href="/reviewer/queue"
-            className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-card text-sm font-medium hover:bg-muted"
-          >
-            Lihat Semua Antrean
-          </Link>
-        </CardContent>
-      </Card>
-    </div>
+      <section aria-label="Antrean prioritas" className="space-y-3.5">
+        <SectionHeader
+          title="Antrean Menunggu Keputusan"
+          description="Pilih pengajuan di bawah untuk langsung membuka detail bukti dan tombol keputusan."
+          action={
+            <Link
+              href="/reviewer/queue"
+              className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+            >
+              Kelola seluruh antrean ({queue.counts.pending})
+            </Link>
+          }
+        />
+
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
+            <CardTitle>Daftar Prioritas (Terlama Lebih Dulu)</CardTitle>
+            {queue.counts.pending > 0 ? (
+              <Badge variant="gold">{queue.counts.pending} menunggu</Badge>
+            ) : null}
+          </CardHeader>
+          <CardContent className="p-0">
+            {queue.data.length ? (
+              <div className="divide-y divide-border/80">
+                {queue.data.map((row) => {
+                  const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+                  const region = Array.isArray(row.regions) ? row.regions[0] : row.regions;
+                  const act = Array.isArray(row.activities) ? row.activities[0] : row.activities;
+                  const cat = act
+                    ? Array.isArray(act.categories)
+                      ? act.categories[0]
+                      : act.categories
+                    : null;
+                  return (
+                    <Link
+                      key={row.id}
+                      href={`/reviewer/queue?selected=${row.id}`}
+                      className="flex min-h-16 flex-col gap-2 px-5 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {row.title}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {profile?.full_name ?? 'Peserta'} · {region?.name ?? 'Wilayah'}
+                          {cat?.name ? ` · ${cat.name}` : ''}
+                          {row.submitted_at
+                            ? ` · Dikirim ${formatJakartaDateTime(row.submitted_at)}`
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <StatusBadge status={row.status} />
+                        <span className="text-xs font-semibold tabular-nums text-foreground">
+                          Estimasi {row.claimed_points} poin
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-6">
+                <EmptyState
+                  icon={CheckSquare}
+                  title="Tidak ada pengajuan menunggu"
+                  description="Seluruh pengajuan pada wilayah kerja Anda telah selesai ditinjau."
+                  action={
+                    <Link
+                      href="/reviewer/queue?status=completed"
+                      className={buttonVariants({ variant: 'outline' })}
+                    >
+                      Lihat Riwayat Keputusan
+                    </Link>
+                  }
+                />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+    </ContentContainer>
   );
 }

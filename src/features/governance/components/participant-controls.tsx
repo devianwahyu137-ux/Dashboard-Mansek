@@ -1,13 +1,29 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { ChevronDown, ChevronUp, Settings2, ShieldAlert, Trash2 } from 'lucide-react';
+import { useActionState, useRef, useState } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Label, Select } from '@/components/ui/input';
+import { StateBanner } from '@/components/ui/state-banner';
 import {
   assignUserRoleAction,
+  revokeUserRoleAction,
   updateParticipantScopeAction,
   type GovernanceActionState,
 } from '@/features/governance/actions';
+import { ROLE_LABELS, type RoleCode } from '@/lib/auth/rbac';
+import { formatEligibilityStatusLabel } from '@/lib/presentation/labels';
 
 interface RegionOption {
   id: string;
@@ -24,106 +40,264 @@ interface RoleOption {
   name: string;
 }
 
-export function ParticipantScopeControls({
+export interface ParticipantRoleBadge {
+  id: string;
+  roleCode: string;
+  regionName: string | null;
+  teamName: string | null;
+}
+
+export function ParticipantManageDialog({
   userId,
+  fullName,
+  employeeCode,
   initialRegionId,
   initialTeamId,
   initialStatus,
+  activeRoles,
+  enrollments,
   regions,
   teams,
+  currentAdminId,
 }: {
   userId: string;
+  fullName: string;
+  employeeCode: string;
   initialRegionId: string | null;
   initialTeamId: string | null;
   initialStatus: string;
+  activeRoles: ParticipantRoleBadge[];
+  enrollments: Array<{ campaignTitle: string; eligibilityStatus: string }>;
   regions: RegionOption[];
   teams: TeamOption[];
+  currentAdminId: string;
 }) {
-  const [state, action, pending] = useActionState<GovernanceActionState, FormData>(
+  const [scopeState, scopeAction, scopePending] = useActionState<GovernanceActionState, FormData>(
     updateParticipantScopeAction,
     { ok: true },
   );
+  const [revokeState, revokeAction, revokePending] = useActionState<
+    GovernanceActionState,
+    FormData
+  >(revokeUserRoleAction, { ok: true });
+
   const [regionId, setRegionId] = useState(initialRegionId ?? '');
   const [teamId, setTeamId] = useState(initialTeamId ?? '');
   const [status, setStatus] = useState(initialStatus);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const scopeFormRef = useRef<HTMLFormElement>(null);
 
   const filteredTeams = teams.filter((t) => !regionId || t.region_id === regionId);
 
+  function handleSaveScope() {
+    if ((status === 'suspended' || status === 'deactivated') && initialStatus === 'active') {
+      setConfirmDeactivate(true);
+      return;
+    }
+    scopeFormRef.current?.requestSubmit();
+  }
+
   return (
-    <form action={action} className="space-y-2">
-      <input type="hidden" name="userId" value={userId} />
-      {state.error ? (
-        <p className="text-xs text-destructive" role="alert">
-          {state.error}
-        </p>
-      ) : null}
-      {state.message ? (
-        <p className="text-xs text-success" role="status">
-          {state.message}
-        </p>
-      ) : null}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <select
-          name="regionId"
-          aria-label="Region peserta"
-          value={regionId}
-          onChange={(event) => {
-            const nextRegion = event.target.value;
-            setRegionId(nextRegion);
-            if (!teams.some((t) => t.id === teamId && t.region_id === nextRegion)) {
-              setTeamId('');
-            }
-          }}
-          className="h-10 rounded-md border border-input bg-background px-2.5 text-xs"
-        >
-          <option value="">Lintas Region</option>
-          {regions.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          name="teamId"
-          aria-label="Tim peserta"
-          value={teamId}
-          onChange={(event) => setTeamId(event.target.value)}
-          className="h-10 rounded-md border border-input bg-background px-2.5 text-xs"
-        >
-          <option value="">Tanpa Tim</option>
-          {filteredTeams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-
-        <div className="flex gap-2">
-          <select
-            name="status"
-            aria-label="Status akun"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            className="h-10 flex-1 rounded-md border border-input bg-background px-2.5 text-xs"
-          >
-            <option value="active">Aktif</option>
-            <option value="suspended">Ditangguhkan</option>
-            <option value="deactivated">Nonaktif</option>
-            <option value="invited">Diundang</option>
-          </select>
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            className="h-10 shrink-0"
-            disabled={pending}
-          >
-            {pending ? '...' : 'Simpan'}
+    <>
+      <Dialog
+        onOpenChange={(open) => {
+          if (open) {
+            setRegionId(initialRegionId ?? '');
+            setTeamId(initialTeamId ?? '');
+            setStatus(initialStatus);
+          }
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button type="button" size="sm" variant="outline">
+            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Kelola</span>
           </Button>
-        </div>
-      </div>
-    </form>
+        </DialogTrigger>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{fullName}</DialogTitle>
+            <DialogDescription>
+              {employeeCode} · Kelola wilayah, tim, status akun, serta peran akses aktif.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-5">
+            {/* Section 1: Region, Team & Status */}
+            <form ref={scopeFormRef} action={scopeAction} className="space-y-3">
+              <input type="hidden" name="userId" value={userId} />
+              {scopeState.error ? (
+                <StateBanner tone="error" description={scopeState.error} />
+              ) : null}
+              {scopeState.ok && scopeState.message ? (
+                <StateBanner tone="success" description={scopeState.message} />
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor={`dlg-reg-${userId}`}>Wilayah Kerja</Label>
+                  <Select
+                    id={`dlg-reg-${userId}`}
+                    name="regionId"
+                    value={regionId}
+                    onChange={(event) => {
+                      const nextRegion = event.target.value;
+                      setRegionId(nextRegion);
+                      if (!teams.some((t) => t.id === teamId && t.region_id === nextRegion)) {
+                        setTeamId('');
+                      }
+                    }}
+                  >
+                    <option value="">Lintas Wilayah (Admin / Manajemen)</option>
+                    {regions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor={`dlg-team-${userId}`}>Tim</Label>
+                  <Select
+                    id={`dlg-team-${userId}`}
+                    name="teamId"
+                    value={teamId}
+                    onChange={(event) => setTeamId(event.target.value)}
+                  >
+                    <option value="">Tanpa Tim Khusus</option>
+                    {filteredTeams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                <div className="space-y-1">
+                  <Label htmlFor={`dlg-status-${userId}`}>Status Akun</Label>
+                  <Select
+                    id={`dlg-status-${userId}`}
+                    name="status"
+                    value={status}
+                    onChange={(event) => setStatus(event.target.value)}
+                  >
+                    <option value="active">Aktif</option>
+                    <option value="suspended">Ditangguhkan</option>
+                    <option value="deactivated">Dinonaktifkan</option>
+                    <option value="invited">Menunggu Aktivasi (Diundang)</option>
+                  </Select>
+                </div>
+                <Button type="button" onClick={handleSaveScope} disabled={scopePending}>
+                  {scopePending ? 'Menyimpan...' : 'Simpan Profil'}
+                </Button>
+              </div>
+            </form>
+
+            {/* Section 2: Active Role Assignments */}
+            <div className="space-y-2.5 border-t border-border/80 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                Peran Akses Aktif ({activeRoles.length})
+              </p>
+              {revokeState.error ? (
+                <StateBanner tone="error" description={revokeState.error} />
+              ) : null}
+              {revokeState.ok && revokeState.message ? (
+                <StateBanner tone="success" description={revokeState.message} />
+              ) : null}
+
+              <div className="space-y-2">
+                {activeRoles.map((roleItem) => {
+                  const isSelfAdmin = userId === currentAdminId && roleItem.roleCode === 'ADMIN';
+                  const label = ROLE_LABELS[roleItem.roleCode as RoleCode] ?? roleItem.roleCode;
+                  return (
+                    <div
+                      key={roleItem.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="navy">{label}</Badge>
+                        {roleItem.regionName ? (
+                          <span className="text-muted-foreground">
+                            Cakupan: {roleItem.regionName}
+                            {roleItem.teamName ? ` (${roleItem.teamName})` : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                      {!isSelfAdmin && activeRoles.length > 1 ? (
+                        <form action={revokeAction}>
+                          <input type="hidden" name="userRoleId" value={roleItem.id} />
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="ghost"
+                            disabled={revokePending}
+                            className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Cabut</span>
+                          </Button>
+                        </form>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Section 3: Campaign Eligibility History */}
+            <div className="space-y-2 border-t border-border/80 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                Kepesertaan Khusus Kompetisi ({enrollments.length})
+              </p>
+              {enrollments.length > 0 ? (
+                <div className="space-y-1.5">
+                  {enrollments.map((enr, idx) => (
+                    <div
+                      key={`${enr.campaignTitle}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-xs"
+                    >
+                      <span className="font-medium text-foreground">{enr.campaignTitle}</span>
+                      <Badge variant={enr.eligibilityStatus === 'eligible' ? 'success' : 'default'}>
+                        {formatEligibilityStatusLabel(enr.eligibilityStatus)}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Mengikuti aturan kepesertaan standar kompetisi terbuka Area 3.
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-elevated/60 p-3 text-[11px] text-muted-foreground">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Akun dengan riwayat poin atau pengajuan tidak dihapus permanen; gunakan status{' '}
+                <strong>Dinonaktifkan</strong> untuk mencabut akses masuk secara aman.
+              </span>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmDeactivate}
+        title="Nonaktifkan atau tangguhkan akun ini?"
+        description={`Pengguna ${fullName} tidak lagi dapat masuk ke Participant Hub maupun Control Center sampai diaktifkan kembali. Data poin dan pengajuan tetap tersimpan.`}
+        confirmLabel="Ya, Ubah Status Akun"
+        destructive
+        pending={scopePending}
+        onCancel={() => setConfirmDeactivate(false)}
+        onConfirm={() => {
+          setConfirmDeactivate(false);
+          scopeFormRef.current?.requestSubmit();
+        }}
+      />
+    </>
   );
 }
 
@@ -131,79 +305,147 @@ export function AssignRoleForm({
   profiles,
   roles,
   regions,
+  teams,
 }: {
   profiles: Array<{ id: string; full_name: string; employee_code: string }>;
   roles: RoleOption[];
   regions: RegionOption[];
+  teams: TeamOption[];
 }) {
+  const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<GovernanceActionState, FormData>(
     assignUserRoleAction,
     { ok: true },
   );
+  const [selectedRoleId, setSelectedRoleId] = useState('');
+  const [selectedRegionId, setSelectedRegionId] = useState('');
+  const selectedRole = roles.find((r) => r.id === selectedRoleId);
+  const needsScope = selectedRole?.code === 'REVIEWER' || selectedRole?.code === 'EMPLOYEE';
+  const filteredTeams = teams.filter((t) => !selectedRegionId || t.region_id === selectedRegionId);
 
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {state.error ? (
-        <div
-          className="sm:col-span-2 lg:col-span-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          role="alert"
-        >
-          {state.error}
+    <div className="rounded-xl border border-border bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+      >
+        <div>
+          <p className="text-sm font-semibold text-foreground">
+            Pengaturan Peran &amp; Cakupan Peninjau Lanjutan
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Tambahkan peran peninjau wilayah/tim atau akses kontrol baru untuk akun aktif.
+          </p>
         </div>
-      ) : null}
-      {state.message ? (
-        <div
-          className="sm:col-span-2 lg:col-span-4 rounded-md border border-success/30 bg-success-surface px-3 py-2 text-sm text-success"
-          role="status"
+        {open ? (
+          <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        )}
+      </button>
+
+      {open ? (
+        <form
+          action={action}
+          className="grid gap-3 border-t border-border/80 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4"
         >
-          {state.message}
-        </div>
+          {state.error ? (
+            <div className="sm:col-span-2 lg:col-span-4">
+              <StateBanner tone="error" description={state.error} />
+            </div>
+          ) : null}
+          {state.ok && state.message ? (
+            <div className="sm:col-span-2 lg:col-span-4">
+              <StateBanner tone="success" description={state.message} />
+            </div>
+          ) : null}
+
+          <div className="space-y-1">
+            <Label htmlFor="role-userId" className="text-xs text-muted-foreground">
+              Pengguna Aktif
+            </Label>
+            <Select id="role-userId" name="userId" required>
+              <option value="">Pilih pengguna</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name} ({p.employee_code})
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="role-roleId" className="text-xs text-muted-foreground">
+              Peran Diberikan
+            </Label>
+            <Select
+              id="role-roleId"
+              name="roleId"
+              value={selectedRoleId}
+              onChange={(e) => setSelectedRoleId(e.target.value)}
+              required
+            >
+              <option value="">Pilih peran</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {ROLE_LABELS[r.code as RoleCode] ?? r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {needsScope ? (
+            <div className="space-y-1">
+              <Label htmlFor="role-regionId" className="text-xs text-muted-foreground">
+                Wilayah Cakupan
+              </Label>
+              <Select
+                id="role-regionId"
+                name="regionId"
+                value={selectedRegionId}
+                onChange={(e) => setSelectedRegionId(e.target.value)}
+              >
+                <option value="">Ikuti wilayah profil</option>
+                {regions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : (
+            <div className="flex items-end">
+              <p className="rounded-lg border border-border bg-elevated px-3 py-2.5 text-xs text-muted-foreground">
+                Peran Admin / Management berlaku global lintas wilayah.
+              </p>
+            </div>
+          )}
+
+          {selectedRole?.code === 'REVIEWER' && filteredTeams.length > 0 ? (
+            <div className="space-y-1">
+              <Label htmlFor="role-teamId" className="text-xs text-muted-foreground">
+                Tim Cakupan (Opsional)
+              </Label>
+              <Select id="role-teamId" name="teamId">
+                <option value="">Seluruh Tim di Wilayah Ini</option>
+                {filteredTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+
+          <div className="flex items-end sm:col-span-2 lg:col-span-1">
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? 'Menambahkan...' : 'Tetapkan Peran'}
+            </Button>
+          </div>
+        </form>
       ) : null}
-
-      <select
-        name="userId"
-        aria-label="Pilih pengguna"
-        className="h-11 rounded-md border border-input bg-card px-3 text-sm"
-        required
-      >
-        <option value="">Pilih pengguna</option>
-        {profiles.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.full_name} ({p.employee_code})
-          </option>
-        ))}
-      </select>
-
-      <select
-        name="roleId"
-        aria-label="Pilih peran"
-        className="h-11 rounded-md border border-input bg-card px-3 text-sm"
-        required
-      >
-        <option value="">Pilih peran</option>
-        {roles.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.code} — {r.name}
-          </option>
-        ))}
-      </select>
-
-      <select
-        name="regionId"
-        aria-label="Scope region reviewer"
-        className="h-11 rounded-md border border-input bg-card px-3 text-sm"
-      >
-        <option value="">Scope default / Global</option>
-        {regions.map((r) => (
-          <option key={r.id} value={r.id}>
-            Scope Region: {r.name}
-          </option>
-        ))}
-      </select>
-
-      <Button type="submit" className="min-h-11" disabled={pending}>
-        {pending ? 'Menambahkan...' : 'Tetapkan Peran'}
-      </Button>
-    </form>
+    </div>
   );
 }

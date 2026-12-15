@@ -4,53 +4,74 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --brand-deep-navy: #0c192b;
-  --brand-surface-navy: #14283e;
-  --brand-muted-gold: #e7bd73;
-  --brand-success: #36b99b;
-  --brand-neutral: #dce5ef;
+  /* Brand Palette — Corporate Performance Arena */
+  --brand-deep-navy: #0f253d;
+  --brand-surface-navy: #173758;
+  --brand-muted-gold: #c7a15a;
+  --brand-success: #16816a;
+  --brand-neutral: #e0e7ef;
 
-  --background: #f4f7fb;
-  --foreground: #0c192b;
+  /* Light Mode Semantic Tokens (Default for new users) */
+  --background: #f3f6fa;
+  --foreground: #14283e;
   --card: #ffffff;
-  --card-foreground: #0c192b;
-  --muted: #e8eef5;
-  --muted-foreground: #475a72;
-  --border: #d2dde9;
-  --input: #c3d1e0;
-  --ring: #14283e;
-  --primary: #0c192b;
-  --primary-foreground: #f8fafc;
-  --secondary: #e8eef5;
-  --secondary-foreground: #0c192b;
-  --accent: #f4ebd8;
-  --accent-foreground: #664912;
-  --success: #167a62;
-  --success-surface: #e6f5f1;
-  --destructive: #c43633;
+  --card-foreground: #14283e;
+  --popover: #ffffff;
+  --popover-foreground: #14283e;
+  --elevated: #f8fafc;
+  --muted: #eaf0f6;
+  /* Calibrated slate secondary text for WCAG AA >= 4.9:1 on both #F3F6FA & #FFFFFF */
+  --muted-foreground: #586a82;
+  --border: #e0e7ef;
+  --input: #cbd6e3;
+  --ring: #173758;
+  --primary: #173758;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf0f6;
+  --secondary-foreground: #14283e;
+  --accent: #fbf5e8;
+  --accent-foreground: #6b4e16;
+  --success: #13705c;
+  --success-surface: #e6f4f0;
+  --destructive: #b93836;
   --destructive-foreground: #ffffff;
+  --destructive-surface: #fceeed;
+  --surface-shadow: 0 1px 2px rgba(20, 40, 62, 0.04);
+  --surface-shadow-md: 0 6px 16px -4px rgba(20, 40, 62, 0.08);
 }
 
 .dark {
-  --background: #0c192b;
-  --foreground: #dce5ef;
-  --card: #14283e;
-  --card-foreground: #f4f7fb;
-  --muted: #1b334e;
-  --muted-foreground: #9fb2c9;
-  --border: #233f5f;
-  --input: #2b4c70;
-  --ring: #e7bd73;
-  --primary: #e7bd73;
-  --primary-foreground: #0c192b;
-  --secondary: #1b334e;
-  --secondary-foreground: #dce5ef;
-  --accent: #1d3855;
+  --brand-deep-navy: #0b1422;
+  --brand-surface-navy: #1c3048;
+  --brand-muted-gold: #e7bd73;
+  --brand-success: #46b89b;
+  --brand-neutral: #cbd7e6;
+
+  --background: #0b1422;
+  --foreground: #f1f5f9;
+  --card: #142237;
+  --card-foreground: #f1f5f9;
+  --popover: #182940;
+  --popover-foreground: #f1f5f9;
+  --elevated: #1c3048;
+  --muted: #1c3048;
+  --muted-foreground: #a8b9cb;
+  --border: #233853;
+  --input: #2e4869;
+  --ring: #6ba5e7;
+  --primary: #2a5a8c;
+  --primary-foreground: #f8fafc;
+  --secondary: #1c3048;
+  --secondary-foreground: #f1f5f9;
+  --accent: #223044;
   --accent-foreground: #e7bd73;
-  --success: #36b99b;
-  --success-surface: #113638;
-  --destructive: #e56b6f;
-  --destructive-foreground: #0c192b;
+  --success: #46b89b;
+  --success-surface: rgba(70, 184, 155, 0.14);
+  --destructive: #f07b7d;
+  --destructive-foreground: #0b1422;
+  --destructive-surface: rgba(240, 123, 125, 0.14);
+  --surface-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --surface-shadow-md: 0 8px 20px -4px rgba(0, 0, 0, 0.42);
 }
 
 @theme inline {
@@ -58,6 +79,9 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-elevated: var(--elevated);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
@@ -73,6 +97,7 @@
   --color-success-surface: var(--success-surface);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-surface: var(--destructive-surface);
   --color-brand-navy: var(--brand-deep-navy);
   --color-brand-surface: var(--brand-surface-navy);
   --color-brand-gold: var(--brand-muted-gold);
@@ -92,7 +117,7 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased selection:bg-brand-gold/30;
+    @apply bg-background text-foreground font-sans text-sm antialiased selection:bg-brand-gold/25;
   }
 
   :focus-visible {

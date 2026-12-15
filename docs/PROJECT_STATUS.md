@@ -1,8 +1,8 @@
 # PROJECT_STATUS.md — Persistent Phase Handoff Log
 
 **Project:** AREA 3 — Performance & Rewards Hub  
-**Current Phase:** Phase 05 — Final QA, Security Audit, Deployment & Handover (Completed Remediation Pass)  
-**Release Gate Status:** **READY FOR INTERNAL DEMO (Local / Staging Pending Live Supabase Migration & Policy Sign-Off)** — _Not yet cleared for Production_  
+**Current Phase:** Refinement V2 — Sprint 05 Complete (Final QA, Cross-Device Testing & Mentor Delivery)  
+**Release Gate Status:** **READY FOR MENTOR DEMONSTRATION** (Synthetic Local Demo · _Not cleared for Production_)  
 **Last Updated:** 2026-12-15 (Asia/Jakarta)
 
 ---
@@ -25,11 +25,11 @@
 - `npm run format:check` — **PASSED**
 - `npm run typecheck` (`tsc --noEmit`) — **PASSED** (0 errors)
 - `npm run lint` (`eslint .`) — **PASSED** (0 errors, 0 warnings)
-- `npm run test` (`vitest run`) — **PASSED** (9 test files, 38 tests)
-- `npm run build` (`next build`) — **PASSED** (all 29 routes + Next.js 16 Proxy compiled)
-- `npm run test:e2e` (`playwright test`) — **PASSED** (8/8 smoke/protection checks) + live authenticated Playwright verification across 30 routes/viewports (`overflow: false`, zero console/server 500 errors)
-- **Live PostgreSQL 17 & Supabase Auth (`supabase start` + `db reset` via OrbStack):** **PASSED** (all 4 migrations + seed applied cleanly; `/auth/v1/signup` returns `signup_disabled`; cross-role RLS, self-approval block, append-only ledger/audit triggers, reversal, and leaderboard RPC assertions verified)
-- Browser screenshot captures verified in `docs/screenshots/phase-05/`.
+- `npm run test` (`vitest run`) — **PASSED** (10 test files, 48 tests)
+- `npm run build` (`next build`) — **PASSED** (all 30 routes + Next.js 16 Proxy compiled)
+- `npm run test:e2e` (`playwright test`) — **PASSED** (8/8 smoke/protection checks) + Sprint 05 live E2E Scenarios A–F, negative cases, 68-check Chromium 16-viewport matrix, 125%/200% zoom, 9-check WebKit matrix (`0` overflows, `0` JS/5xx errors), and 18 final screenshots (`docs/refinement-v2/screenshots/final/`).
+- **Live PostgreSQL 17 & Supabase Auth (`supabase db reset` + `scripts/reset-demo-db.sh` via OrbStack):** **PASSED** (all 8 migrations `202612140001`–`202612150004` + enhanced synthetic `seed.sql` verified via `verify_rls_live.sql`, `verify_sprint04_live.sql`, and `verify_sprint05_live.sql`).
+- Full V2 Sprint 05 mentor documentation & reports published in `docs/refinement-v2/`.
 
 ---
 

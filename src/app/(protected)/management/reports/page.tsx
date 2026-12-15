@@ -13,6 +13,7 @@ export default async function ManagementReportsPage({
   const params = await searchParams;
   const value = (key: string) =>
     typeof params[key] === 'string' ? (params[key] as string) : undefined;
+  const pageParam = value('page');
   const result = await getReportingData({
     campaignId: value('campaign'),
     regionId: value('region'),
@@ -20,6 +21,7 @@ export default async function ManagementReportsPage({
     status: value('status'),
     dateFrom: value('dateFrom'),
     dateTo: value('dateTo'),
+    page: pageParam ? Number.parseInt(pageParam, 10) || 1 : undefined,
   });
 
   return <ReportingDashboard basePath="/management" result={result} />;

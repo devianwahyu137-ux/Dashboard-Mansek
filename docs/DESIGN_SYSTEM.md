@@ -1,85 +1,82 @@
-# DESIGN_SYSTEM.md
+# DESIGN_SYSTEM.md — Corporate Performance Arena
 
-## 1. Visual Direction
-
-**Theme:** Premium corporate fintech / executive performance hub.  
-**Tone:** Crisp, authoritative, trustworthy, data-first — avoiding heavy gradients, neon accents, flashy consumer-game clutter, or generic dashboard aesthetics.  
-**Branding Compliance:** Uses **AREA 3 — Performance & Rewards Hub** typography and geometric badge emblem only; does NOT include unauthorized corporate logos.
+**Updated:** Refinement V2 — Sprint 02 (2026-12-15)  
+**Product Identity:** AREA 3 — Performance & Rewards Hub (_One Team. One Challenge. One Achievement._)  
+**Branding Compliance:** Geometric `A3` emblem and typography only; zero unauthorized corporate logos or unconfirmed company policies.
 
 ---
 
-## 2. Color Tokens (Dark & Light Modes)
+## 1. Visual Direction & Theme Strategy
 
-### Core Brand Palette
-
-| Token        | Hex       | Usage                                                                                               |
-| :----------- | :-------- | :-------------------------------------------------------------------------------------------------- |
-| Deep Navy    | `#0C192B` | Primary dark background, light-mode primary ink & brand header accent                               |
-| Surface Navy | `#14283E` | Dark-mode elevated cards, sidebar shell, popover surfaces                                           |
-| Muted Gold   | `#E7BD73` | Executive highlight accent, active indicators, achievement badges (paired with accessible dark ink) |
-| Success      | `#36B99B` | Verified approvals, positive point deltas, active status indicators                                 |
-| Neutral      | `#DCE5EF` | Soft light-mode surface borders, crisp dark-mode primary text                                       |
-
-### Semantic Token Mapping (`src/app/globals.css`)
-
-| Semantic Token         | Light Mode | Dark Mode | Purpose                                                 |
-| :--------------------- | :--------- | :-------- | :------------------------------------------------------ |
-| `--background`         | `#F5F7FA`  | `#0C192B` | Page canvas                                             |
-| `--foreground`         | `#0C192B`  | `#DCE5EF` | Primary text                                            |
-| `--card`               | `#FFFFFF`  | `#14283E` | Elevated cards & panels                                 |
-| `--card-foreground`    | `#0C192B`  | `#F4F7FB` | Card text                                               |
-| `--muted`              | `#E8EEF5`  | `#1B334E` | Subtle table headers, skeleton & secondary panels       |
-| `--muted-foreground`   | `#475A72`  | `#9FB2C9` | Helper text, timestamps, secondary labels               |
-| `--border`             | `#D1DCE8`  | `#233F5F` | 1px crisp structural hairlines                          |
-| `--primary`            | `#0C192B`  | `#E7BD73` | Primary action button fill                              |
-| `--primary-foreground` | `#F8FAFC`  | `#0C192B` | Text on primary buttons                                 |
-| `--accent`             | `#E7BD73`  | `#1E3A58` | Highlighted nav / badges                                |
-| `--success`            | `#1D8A70`  | `#36B99B` | Approved / verified states (AA contrast in light mode!) |
-| `--destructive`        | `#C83E3B`  | `#E56B6F` | Errors, rejected states                                 |
-
-> **Contrast Note:** In Light Mode, `#1D8A70` is used for text/badge foregrounds alongside `#36B99B` fills/borders so text maintains WCAG AA >= 4.5:1 contrast on light surfaces, while `#36B99B` shines directly against Deep/Surface Navy in Dark Mode.
+- **Concept:** **Corporate Performance Arena** — blending interface restraint and clarity (Linear-style structure), financial data precision (Stripe-style typographic hierarchy), and competitive motivation (Strava-style achievement & progress clarity) while remaining calm, trustworthy, and suitable for senior management and employees.
+- **Default Theme:** **Light Mode** is the strict default for new users ([src/app/layout.tsx](file:///Users/devianwahyu/Dashboard%20Mansek/src/app/layout.tsx)). Saved user preferences in `localStorage` (`area3-theme`) are preserved without forcing OS dark mode on first visit.
+- **Color Hierarchy Rule:** Corporate Navy (`#173758` light / `#2A5A8C` dark) drives primary actions and standard navigation. Muted Gold (`#C7A15A` light / `#E7BD73` dark) is reserved selectively for achievement progress, top ranks, competition tags, and reward recognition.
 
 ---
 
-## 3. Typography, Spacing & Layout
+## 2. Semantic Color Tokens ([src/app/globals.css](file:///Users/devianwahyu/Dashboard%20Mansek/src/app/globals.css))
 
-- **Fonts:** `Plus Jakarta Sans` (clean geometric sans for Indonesian/English UI headings & body) + `JetBrains Mono` (tabular numerals for points, timestamps, and IDs via `next/font/google`, falling back cleanly to system sans/mono).
-- **Numerals:** Always apply `tabular-nums` on point balances, ranks, and timestamps.
-- **Language Convention:** Indonesian UI labels with familiar English business terminology (e.g., _"Masuk ke AREA 3"_, _"Ringkasan Campaign"_, _"Status Pengajuan"_, _"Point Ledger"_).
-- **Responsive Shell:** Fixed desktop sidebar (`256px`) collapsing into a clean mobile top bar + drawer trigger on `< lg` viewports.
+### Light Mode (Default)
 
-## 4. Phase 02 Employee Workspace Patterns
+| Token / CSS Variable   | Value                 | Usage & WCAG AA Calibration Notes                                                            |
+| :--------------------- | :-------------------- | :------------------------------------------------------------------------------------------- |
+| `--background`         | `#F3F6FA`             | Cool slate page canvas                                                                       |
+| `--card` / `--popover` | `#FFFFFF`             | Card, dialog, popover, and form surfaces                                                     |
+| `--elevated`           | `#F8FAFC`             | Subtle nested strips, table header bands, active menu panels                                 |
+| `--primary`            | `#173758`             | Primary buttons, focus states, active standard navigation accent                             |
+| `--primary-foreground` | `#FFFFFF`             | High-contrast ink on navy primary actions                                                    |
+| `--brand-muted-gold`   | `#C7A15A`             | Selective achievement/reward gold accent (`--accent`: `#FBF5E8`, text: `#6B4E16` >= 6:1)     |
+| `--foreground`         | `#14283E`             | Primary body and heading text (`> 13:1` on `#FFFFFF`)                                        |
+| `--muted-foreground`   | `#586A82`             | Calibrated slate secondary text (darkened slightly from `#64748B` for >= 4.9:1 on `#F3F6FA`) |
+| `--brand-success`      | `#16816A`             | Success bar/icon fill (`--success` text `#13705C` on `#E6F4F0` for >= 5.2:1 pill contrast)   |
+| `--border` / `--input` | `#E0E7EF` / `#CBD6E3` | Crisp hairline boundaries and form control borders                                           |
+| `--destructive`        | `#B93836`             | Error states and rejected indicators (`--destructive-surface`: `#FCEEED`)                    |
 
-- **Navigation:** Persistent desktop sidebar, adaptive tablet shell, compact mobile header, and a fixed 5-item bottom navigation for Employee routes. Primary actions use at least 44px height.
-- **Page Header:** Consistent eyebrow, title, description, optional status badge, and responsive action area.
-- **Metric Cards:** Compact 2-column mobile presentation and 4-column desktop presentation for verified points, rank, pending work, and active campaigns.
-- **Status Indicators:** Text and icon combinations for submitted, under review, approved, rejected, revision requested, and withdrawn states.
-- **Tables:** Desktop tables remain structured; narrow viewport containers use card/list layouts and horizontal overflow is prohibited.
-- **Forms:** Guided campaign/activity selection, explicit estimated-points panel, visible verification disclaimer, labeled fields, inline server feedback, and disabled pending state.
-- **Data States:** Loading skeleton, recoverable error, empty state, and success feedback are implemented as reusable patterns rather than fake preview values.
-- **Safe Areas:** Mobile bottom navigation reserves `env(safe-area-inset-bottom)` and content reserves bottom padding to avoid control overlap.
-- **Semantic Hierarchy:** No decorative gradients or glass surfaces. Cards use 1px borders, restrained shadows, restrained gold accents, and semantic success/destructive colors.
+### Dark Mode (`.dark`)
 
-## 5. Phase 03 Admin & Reviewer Patterns
+| Token / CSS Variable   | Value                 | Usage & Notes                                                      |
+| :--------------------- | :-------------------- | :----------------------------------------------------------------- |
+| `--background`         | `#0B1422`             | Deep midnight canvas                                               |
+| `--card` / `--popover` | `#142237` / `#182940` | Elevated cards and overlaid popovers/dropdowns                     |
+| `--elevated`           | `#1C3048`             | Hover states, secondary summary bars, nested panels                |
+| `--primary`            | `#2A5A8C`             | Corporate Blue CTA fill (`--primary-foreground`: `#F8FAFC`, > 7:1) |
+| `--brand-muted-gold`   | `#E7BD73`             | Selective gold accent for ranks, achievements & competition marks  |
+| `--foreground`         | `#F1F5F9`             | Primary crisp light ink                                            |
+| `--muted-foreground`   | `#A8B9CB`             | Secondary helper/meta labels (`> 7.5:1` on `#142237`)              |
+| `--success`            | `#46B89B`             | Emerald success accents & verified badges                          |
+| `--border` / `--input` | `#233853` / `#2E4869` | Crisp dark structural dividers and form fields                     |
+| `--ring`               | `#6BA5E7`             | High-contrast visible keyboard focus outline                       |
 
-- Admin and Reviewer routes use the same navy/gold restrained shell, but remain separate from Employee navigation and tasks.
-- Admin metrics use compact two-column mobile cards and four-column desktop cards; every metric label explicitly identifies its source and calculation.
-- Review tables become stacked cards on narrow viewports. Approval, revision, and rejection controls use 44px minimum touch targets and mandatory visible feedback.
-- Consequential campaign lifecycle and ledger actions require explicit status/reason text and never use silent success responses.
-- Evidence remains read-only until storage authorization exists; no arbitrary browser upload is displayed.
+---
 
-## 6. Phase 04 & 05 Reporting, Charts & Component Inventory
+## 3. Typography, Numerals & Spatial Scale
 
-- Reporting filters use labeled compact controls and remain usable on mobile through a single-column stacking layout.
-- Metric cards show the exact denominator or source in helper text; they never imply an invented trend or historical baseline.
-- Charts use Recharts (`src/components/charts/comparison-bar-chart.tsx`) with zero-based axes, crisp card styling, SSR placeholder guard (`mounted` state), and an accessible tabular screen-reader fallback (`sr-only` `<table>`). Charts are omitted/replaced with empty state when no records exist.
-- `ProgressBar` (`src/components/ui/progress-bar.tsx`) uses explicit surface track (`bg-muted`) and contrast-safe fills (`primary`, `success`, `gold`) with ARIA `role="progressbar"` attributes.
-- Destructive or consequential workflows (such as submission withdrawal, approval/rejection decisions, and campaign status transitions) use `ConfirmDialog` (`src/components/ui/confirm-dialog.tsx`) with accessible modal semantics (`aria-modal`, `Escape` dismissal, minimum 44px touch buttons).
-- Shared UI component inventory (`src/components/`):
-  - Layout: `app-shell.tsx`, `theme-toggle.tsx`
-  - Primitives: `badge.tsx`, `button.tsx`, `card.tsx`, `confirm-dialog.tsx`, `empty-state.tsx`, `input.tsx`, `metric-card.tsx`, `page-header.tsx` (with breadcrumbs), `progress-bar.tsx`, `status-badge.tsx`
-  - Charts: `comparison-bar-chart.tsx`
-- Dense report tables use a contained horizontal scroll region on desktop and structured card stacks on mobile, never whole-document overflow.
-- CSV exports are secondary toolbar actions and are restricted to authorized Management/Admin roles.
-- Management routes use an explicit read-only label and reuse the same visual language without write controls.
-- Motion sensitivity is honored globally in `src/app/globals.css` (`@media (prefers-reduced-motion: reduce)`).
+- **Font Family:** `Plus Jakarta Sans` (`--font-jakarta`) across headings, navigation, body, and **KPI/ranking numerals** (`tabular-nums`). `JetBrains Mono` (`--font-mono`) is reserved strictly for formal identifiers (`SYN-EMP-001`, campaign codes) to eliminate cluttered database-like appearance.
+- **Typographic Scale:**
+  - Page Heading (`h1` in `PageHeader`): `26px` mobile -> `30px` tablet/desktop (`font-semibold tracking-[-0.02em] leading-[1.2]`)
+  - Section Heading (`h2` in `SectionHeader` / `FeaturedCampaignHero`): `18px` -> `20–22px` (`font-semibold tracking-[-0.015em]`)
+  - Card Title (`CardTitle`): `15px` -> `16px` (`font-semibold tracking-[-0.01em]`)
+  - Body Copy: `14px` -> `15px` (`leading-[1.55]`)
+  - Labels / Meta: `12px` -> `13px`
+- **Container Rhythm (`ContentContainer`):** Pages select purpose-matched widths instead of one uniform box: `dashboard` (`1380px`), `wide` (`1520px` for reporting tables), `form` (`768px` max focused width), and `focused` (`896px`).
+- **Elevation & Radius:** `rounded-xl` (`12px`) for cards/dialogs/banners, `rounded-lg` (`8px`) for buttons/inputs/menu items, paired with hairline `1px` borders and subtle `--surface-shadow`.
+
+---
+
+## 4. Responsive Navigation Shell (`AppShell`)
+
+- **Desktop (`>= 1024px`, incl. iPad Landscape `1024x768`):** Collapsible sidebar (`232px` expanded <-> `68px` icon rail with Radix `Tooltip` labels and `localStorage` persistence). Account summary clutter and repeated timestamps removed from the sidebar.
+- **Tablet Portrait (`768px–1023px`, `md`):** Adaptive `68px` compact icon navigation rail + top bar with slide-over `Sheet` drawer button, preventing squished multi-column content.
+- **Mobile (`< 768px`, `320px–430px`):** Compact header showing concise `AREA 3` (`< 360px`) / Hub title, `Sheet` drawer menu, and fixed bottom navigation (`Participant Hub`: 4 destinations + center primary `Ajukan` circle; `Control Center`: role-filtered destinations) with `env(safe-area-inset-bottom)`.
+- **Unified Top Header:** Hub Switcher pill (multi-role only), Notification `Popover` (unread counter badge + quick mark-read), `ThemeToggle`, and Account Avatar `DropdownMenu` containing identity card, role pills, `Profil & Preferensi` (`/profile`), and reliable `Keluar dari Sesi`.
+
+---
+
+## 5. Component Inventory (`src/components/`)
+
+- **Layout:** `layout/app-shell.tsx`, `layout/theme-toggle.tsx`, `ui/content-container.tsx`, `ui/page-header.tsx`, `ui/section-header.tsx`
+- **Radix Accessible Primitives:** `ui/dialog.tsx` + `ui/sheet.tsx` (`@radix-ui/react-dialog`), `ui/confirm-dialog.tsx`, `ui/dropdown-menu.tsx` (`@radix-ui/react-dropdown-menu`), `ui/popover.tsx` (`@radix-ui/react-popover`), `ui/tabs.tsx` (`@radix-ui/react-tabs`), `ui/tooltip.tsx` (`@radix-ui/react-tooltip`)
+- **Data, Forms & States:** `ui/button.tsx`, `ui/card.tsx`, `ui/badge.tsx`, `ui/input.tsx` (`Input`, `Select`, `Textarea`, `Label`), `ui/metric-card.tsx`, `ui/progress-bar.tsx`, `ui/status-badge.tsx`, `ui/data-table.tsx`, `ui/filter-bar.tsx`, `ui/empty-state.tsx`, `ui/state-banner.tsx`, `ui/skeleton.tsx`, `ui/toast.tsx`, `charts/comparison-bar-chart.tsx`
+- **Arena Domain Visuals:** `arena/featured-campaign-hero.tsx`, `arena/leaderboard-preview.tsx` (`ResponsivePodium`, `LeaderboardRowItem`), `arena/activity-timeline.tsx`, `arena/reward-recognition-card.tsx`
+
+All motion stays restrained and respects `@media (prefers-reduced-motion: reduce)`.

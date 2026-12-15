@@ -1,30 +1,26 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { z } from 'zod';
 
 import { requireWorkspaceAccess } from '@/features/auth/server';
+import { processReviewInputSchema } from '@/features/reviews/contracts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export interface ReviewActionState {
   ok: boolean;
   message?: string;
   error?: string;
+  submissionId?: string;
+  decision?: 'approved' | 'rejected' | 'revision_requested';
+  points?: number;
 }
-
-const reviewSchema = z.object({
-  submissionId: z.string().uuid(),
-  decision: z.enum(['approved', 'rejected', 'revision_requested']),
-  notes: z.string().trim().min(3, 'Alasan atau catatan review minimal 3 karakter.').max(3000),
-  idempotencyKey: z.string().min(8).max(120).optional(),
-});
 
 export async function processReviewAction(
   _previous: ReviewActionState,
   formData: FormData,
 ): Promise<ReviewActionState> {
   await requireWorkspaceAccess('/reviewer/queue');
-  const parsed = reviewSchema.safeParse({
+  const parsed = processReviewInputSchema.safeParse({
     submissionId: formData.get('submissionId'),
     decision: formData.get('decision'),
     notes: formData.get('notes'),
@@ -44,26 +40,54 @@ export async function processReviewAction(
   });
 
   if (error) {
+    const rawMsg = error.message.toLowerCase();
+    const friendly = rawMsg.includes('self-')
+      ? 'Anda tidak dapat meninjau atau menyetujui pengajuan milik Anda sendiri.'
+      : rawMsg.includes('scope')
+        ? 'Pengajuan berada di luar cakupan wilayah atau tim Anda.'
+        : rawMsg.includes('deadline')
+          ? 'Batas waktu peninjauan kompetisi telah berakhir.'
+          : rawMsg.includes('claim limit') || rawMsg.includes('frequency limit')
+            ? 'Batas maksimum klaim yang disetujui untuk aktivitas/aturan ini telah tercapai.'
+            : rawMsg.includes('not pending')
+              ? 'Pengajuan ini sudah diproses sebelumnya.'
+              : 'Keputusan tidak dapat diproses. Periksa status antrean dan hak akses Anda.';
     return {
       ok: false,
-      error:
-        'Keputusan tidak dapat diproses. Pengajuan mungkin sudah diproses, berada di luar cakupan wilayah Anda, atau merupakan pengajuan milik Anda sendiri.',
+      error: friendly,
     };
   }
 
   revalidatePath('/reviewer');
   revalidatePath('/reviewer/queue');
   revalidatePath(`/reviewer/queue/${parsed.data.submissionId}`);
+  revalidatePath('/admin');
+  revalidatePath('/admin/reports');
+  revalidatePath('/admin/audit');
+  revalidatePath('/management');
+  revalidatePath('/management/reports');
   revalidatePath('/employee/submissions');
   revalidatePath('/employee');
   revalidatePath('/employee/leaderboard');
+  revalidatePath('/employee/rewards');
+
+  const awarded =
+    typeof data === 'object' && data && 'points' in data
+      ? Number((data as { points?: number }).points ?? 0)
+      : 0;
 
   const label =
     parsed.data.decision === 'approved'
-      ? 'Pengajuan disetujui dan poin dicatat pada Point Ledger.'
+      ? `Pengajuan disetujui (+${awarded} poin resmi tercatat).`
       : parsed.data.decision === 'rejected'
-        ? 'Pengajuan ditolak dengan alasan tercatat.'
-        : 'Pengajuan dikembalikan kepada employee untuk revisi.';
+        ? 'Pengajuan ditolak dan alasan telah tercatat.'
+        : 'Permintaan revisi dikirim ke peserta.';
 
-  return { ok: true, message: label, ...(typeof data === 'object' && data ? data : {}) };
+  return {
+    ok: true,
+    message: label,
+    submissionId: parsed.data.submissionId,
+    decision: parsed.data.decision,
+    points: awarded,
+  };
 }

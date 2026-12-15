@@ -70,7 +70,7 @@ test.describe('Phase 01-05 authentication, route protection, and responsive smok
     const isDarkNow = await html.evaluate((el) => el.classList.contains('dark'));
     expect(isDarkNow).toBe(!wasDark);
 
-    await page.getByRole('button', { name: /Masuk ke Workspace/i }).click();
+    await page.getByRole('button', { name: /Masuk ke Portal/i }).click();
     await expect(page.getByText(/Email wajib diisi/i)).toBeVisible();
   });
 

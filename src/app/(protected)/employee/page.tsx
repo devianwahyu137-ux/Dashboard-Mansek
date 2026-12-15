@@ -1,349 +1,439 @@
-import { Award, Bell, ClipboardCheck, Clock3, Gift, Target, Trophy } from 'lucide-react';
+import { Award, Bell, CheckCircle2, Clock3, Gift, Plus, RotateCcw, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
-import { Badge } from '@/components/ui/badge';
+import { ActivityTimeline, type TimelineEntry } from '@/components/arena/activity-timeline';
+import {
+  type CategoryShowcaseItem,
+  CompetitionCategoryGrid,
+} from '@/components/arena/category-cards';
+import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
+import {
+  LeaderboardRowItem,
+  type LeaderboardDisplayRow,
+} from '@/components/arena/leaderboard-preview';
+import { RewardRecognitionCard } from '@/components/arena/reward-recognition-card';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MetricCard } from '@/components/ui/metric-card';
 import { PageHeader } from '@/components/ui/page-header';
-import { ProgressBar } from '@/components/ui/progress-bar';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { SectionHeader } from '@/components/ui/section-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import {
-  getEmployeeCampaigns,
-  getEmployeeLedger,
+  getCompetitionCatalog,
   getEmployeeNotifications,
   getEmployeeSubmissions,
+  getEmployeeVerifiedBalance,
   getLeaderboardData,
-  getRewards,
 } from '@/features/employee/server';
-import { markNotificationReadAction } from '@/features/submissions/actions';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
 
 export const dynamic = 'force-dynamic';
 
+function formatSubmissionMetricText(submission: {
+  status: string;
+  claimed_points: number;
+  awarded_points: number;
+  occurred_at: string;
+}): { subtitle: string; valueLabel: string; valueSublabel: string } {
+  const dateText = formatJakartaDateOnly(submission.occurred_at);
+  if (submission.status === 'approved') {
+    return {
+      subtitle: `${dateText} · Pencapaian terverifikasi`,
+      valueLabel: `+${submission.awarded_points} poin`,
+      valueSublabel: 'Diperoleh',
+    };
+  }
+  if (submission.status === 'rejected' || submission.status === 'withdrawn') {
+    return {
+      subtitle: `${dateText} · Tidak menghasilkan poin`,
+      valueLabel: '0 poin',
+      valueSublabel: submission.status === 'rejected' ? 'Ditolak' : 'Dibatalkan',
+    };
+  }
+  if (submission.status === 'revision_requested') {
+    return {
+      subtitle: `${dateText} · Perlu diperbaiki sesuai catatan Reviewer`,
+      valueLabel: `Est. ${submission.claimed_points}`,
+      valueSublabel: 'Perlu revisi',
+    };
+  }
+  return {
+    subtitle: `${dateText} · Menunggu verifikasi Reviewer`,
+    valueLabel: `Est. ${submission.claimed_points}`,
+    valueSublabel: 'Menunggu',
+  };
+}
+
 export default async function EmployeeWorkspacePage() {
   const user = await requireWorkspaceAccess('/employee');
-  const [
-    campaignResult,
-    submissionResult,
-    ledgerResult,
-    leaderboardResult,
-    rewardResult,
-    notifResult,
-  ] = await Promise.all([
-    getEmployeeCampaigns(),
-    getEmployeeSubmissions(),
-    getEmployeeLedger(user.id),
-    getLeaderboardData(),
-    getRewards(user.id),
+  const [catalog, submissionResult, balanceResult, notifResult] = await Promise.all([
+    getCompetitionCatalog(user.id),
+    getEmployeeSubmissions(user.id),
+    getEmployeeVerifiedBalance(user.id),
     getEmployeeNotifications(user.id),
   ]);
 
-  const currentCampaign = campaignResult.data.find((campaign) => campaign.status === 'active');
-  const verifiedPoints = ledgerResult.data.reduce((sum, entry) => sum + entry.points_delta, 0);
-  const pendingSubmissions = submissionResult.data.filter((item) =>
-    ['submitted', 'under_review', 'revision_requested'].includes(item.status),
+  const activeCampaigns = catalog.campaigns.filter((campaign) => campaign.status === 'active');
+  const currentCampaign = activeCampaigns[0] ?? catalog.campaigns[0];
+
+  const leaderboardResult = await getLeaderboardData({
+    campaignId: currentCampaign?.id,
+    campaignStatus: currentCampaign?.status,
+  });
+
+  const verifiedPoints = currentCampaign
+    ? (balanceResult.byCampaign[currentCampaign.id] ?? 0)
+    : balanceResult.totalPoints;
+  const inReviewCount = submissionResult.data.filter((item) =>
+    ['submitted', 'under_review'].includes(item.status),
   ).length;
+  const revisionCount = submissionResult.data.filter(
+    (item) => item.status === 'revision_requested',
+  ).length;
+  const approvedCount = submissionResult.data.filter((item) => item.status === 'approved').length;
+  const unreadNotifs = notifResult.data.filter((item) => !item.is_read).length;
+
+  const isEligibleForCurrent = Boolean(
+    currentCampaign &&
+    (currentCampaign.eligibility_mode === 'open_all' ||
+      catalog.enrolledCampaignIds.includes(currentCampaign.id)),
+  );
+
   const personalRank = leaderboardResult.entries.find(
     (row) => row.is_current_user || row.employee_code === user.employeeCode,
   );
-  const nextReward = rewardResult.rewards.find(
+  const nextReward = catalog.rewards.find(
     (reward) => (reward.min_points_required ?? 0) > verifiedPoints,
   );
   const activeRewardTarget =
-    nextReward?.min_points_required ?? rewardResult.rewards[0]?.min_points_required ?? 100;
+    nextReward?.min_points_required ?? catalog.rewards[0]?.min_points_required ?? 100;
+  const pointsNeeded = nextReward
+    ? Math.max(0, (nextReward.min_points_required ?? 0) - verifiedPoints)
+    : 0;
 
   const dataError =
-    campaignResult.error ??
-    submissionResult.error ??
-    ledgerResult.error ??
-    leaderboardResult.error ??
-    rewardResult.error;
+    catalog.error ?? submissionResult.error ?? balanceResult.error ?? leaderboardResult.error;
+
+  const categoryCards: CategoryShowcaseItem[] = catalog.categories.map((cat) => {
+    const matchingActivities = catalog.activities.filter(
+      (act) =>
+        act.category_id === cat.id && (!currentCampaign || act.campaign_id === currentCampaign.id),
+    );
+    const rules = matchingActivities
+      .map((act) => act.point_rules[0])
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+    const minP = rules.length ? Math.min(...rules.map((r) => r.base_points)) : 0;
+    const maxP = rules.length ? Math.max(...rules.map((r) => r.max_points)) : 0;
+    const pointsRangeLabel =
+      rules.length === 0 ? 'Belum diatur' : minP === maxP ? `${minP} poin` : `${minP}–${maxP} poin`;
+
+    return {
+      id: cat.id,
+      code: cat.code,
+      name: cat.name,
+      description: cat.description,
+      activitiesCount: matchingActivities.length,
+      pointsRangeLabel,
+      contextNote: cat.description,
+      isDemo: rules.some((r) => r.is_placeholder_demo),
+    };
+  });
+
+  const timelineItems: TimelineEntry[] = submissionResult.data.slice(0, 5).map((submission) => {
+    const formatted = formatSubmissionMetricText(submission);
+    return {
+      id: submission.id,
+      title: submission.title,
+      subtitle: formatted.subtitle,
+      status: submission.status,
+      valueLabel: formatted.valueLabel,
+      valueSublabel: formatted.valueSublabel,
+      href: `/employee/submissions/${submission.id}`,
+    };
+  });
+
+  const previewRows: LeaderboardDisplayRow[] = leaderboardResult.entries
+    .filter((row) => row.total_points > 0)
+    .slice(0, 5)
+    .map((row) => ({
+      userId: row.user_id,
+      rank: row.rank_position,
+      fullName: row.full_name,
+      employeeCode: row.employee_code,
+      regionName: row.region_name,
+      points: row.total_points,
+      approvedCount: row.approved_submission_count,
+      isCurrentUser: row.is_current_user || row.employee_code === user.employeeCode,
+    }));
+
+  const isPersonalInTopFive =
+    personalRank &&
+    personalRank.total_points > 0 &&
+    previewRows.some((row) => row.userId === personalRank.user_id);
 
   return (
-    <div>
+    <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
-        eyebrow="Ringkasan Employee"
+        eyebrow="Beranda Peserta"
         title={`Selamat datang, ${user.fullName}`}
-        description={`${user.regionName ?? 'Region belum ditetapkan'}${user.teamName ? ` · ${user.teamName}` : ''} · ${user.employeeCode}`}
-        status="Workspace Aktif"
+        description={`${user.regionName ?? 'Wilayah Area 3'}${user.teamName ? ` · ${user.teamName}` : ''}`}
+        status={currentCampaign?.is_placeholder_demo ? 'Mode Demo Sintetis' : undefined}
+        statusVariant="gold"
         actions={
-          <Link
-            href="/employee/submissions/new"
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground sm:w-auto"
-          >
-            <Award className="h-4 w-4" /> Ajukan Pencapaian
-          </Link>
+          !currentCampaign || isEligibleForCurrent ? (
+            <Link href="/employee/submissions/new" className={buttonVariants({ size: 'lg' })}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Ajukan Pencapaian</span>
+            </Link>
+          ) : undefined
         }
       />
 
       {dataError ? (
-        <div
-          className="mb-5 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          Sebagian data database tidak dapat dimuat. {dataError}
-        </div>
+        <StateBanner tone="error" title="Sebagian data gagal dimuat" description={dataError} />
       ) : null}
 
+      {/* Contextual Action Banners (Revision first, then unread notifications) */}
+      {revisionCount > 0 ? (
+        <StateBanner
+          tone="warning"
+          title={`${revisionCount} pengajuan perlu perbaikan`}
+          description="Reviewer meminta penyesuaian sebelum pengajuan dapat dinilai ulang."
+          action={
+            <Link
+              href="/employee/submissions?status=action_required"
+              className={buttonVariants({ variant: 'default', size: 'sm' })}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Perbaiki Sekarang</span>
+            </Link>
+          }
+        />
+      ) : unreadNotifs > 0 ? (
+        <StateBanner
+          tone="info"
+          title={`${unreadNotifs} pembaruan aktivitas belum dibaca`}
+          description="Buka ikon notifikasi di bar atas atau periksa riwayat aktivitas terbaru Anda."
+          action={
+            <Link
+              href="/employee/submissions"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lihat Aktivitas</span>
+            </Link>
+          }
+        />
+      ) : null}
+
+      {/* 1. Primary Hero First (Immediate competition, period, deadline, points, next action) */}
+      {currentCampaign ? (
+        <FeaturedCampaignHero
+          campaignId={currentCampaign.id}
+          title={currentCampaign.title}
+          description={currentCampaign.description}
+          periodLabel={`${formatJakartaDateOnly(currentCampaign.starts_at, user.preferredLocale)} – ${formatJakartaDateOnly(currentCampaign.ends_at, user.preferredLocale)}`}
+          deadlineLabel={formatJakartaDateTime(
+            currentCampaign.submission_deadline_at,
+            user.preferredLocale,
+          )}
+          isDemo={currentCampaign.is_placeholder_demo}
+          verifiedPoints={verifiedPoints}
+          targetPoints={activeRewardTarget}
+          targetLabel={
+            nextReward
+              ? `Target Reward Berikutnya: ${nextReward.title}`
+              : 'Progres Target Reward Kompetisi'
+          }
+          categories={categoryCards.map((cat) => cat.name)}
+        />
+      ) : (
+        <EmptyState
+          icon={Award}
+          title="Belum ada kompetisi berjalan"
+          description="Kompetisi aktif akan muncul otomatis di sini setelah dibuka oleh administrator."
+        />
+      )}
+
+      {/* 2. Non-Redundant Focused Metrics Below Hero */}
       <section
-        aria-label="Ringkasan performa"
-        className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-4"
+        aria-label="Ringkasan status pribadi"
+        className="grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 lg:grid-cols-4"
       >
         <MetricCard
-          label="Poin Terverifikasi"
-          value={String(verifiedPoints)}
-          detail="Sumber: Point Ledger"
-          icon={Target}
-          accent="gold"
-        />
-        <MetricCard
-          label="Klasemen Saat Ini"
-          value={personalRank ? `#${personalRank.rank_position}` : '—'}
-          detail="Master Leaderboard"
+          label="Peringkat Anda"
+          value={
+            personalRank && personalRank.total_points > 0
+              ? `#${personalRank.rank_position}`
+              : isEligibleForCurrent
+                ? '0 poin'
+                : '—'
+          }
+          detail={
+            personalRank && personalRank.total_points > 0
+              ? `${currentCampaign?.title ?? 'Kompetisi aktif'}`
+              : isEligibleForCurrent
+                ? 'Terdaftar eligible · belum ada poin'
+                : 'Belum terdaftar pada peringkat'
+          }
           icon={Trophy}
-          accent="success"
+          accent="navy"
         />
         <MetricCard
-          label="Menunggu Review"
-          value={String(pendingSubmissions)}
-          detail="Termasuk perlu revisi"
+          label="Menunggu Verifikasi"
+          value={String(inReviewCount)}
+          detail="Sedang ditinjau Reviewer"
           icon={Clock3}
+          accent="neutral"
         />
+        {revisionCount > 0 ? (
+          <MetricCard
+            label="Perlu Perbaikan"
+            value={String(revisionCount)}
+            detail="Menunggu revisi dari Anda"
+            icon={RotateCcw}
+            accent="gold"
+          />
+        ) : (
+          <MetricCard
+            label="Pencapaian Disetujui"
+            value={String(approvedCount)}
+            detail="Klaim terverifikasi resmi"
+            icon={CheckCircle2}
+            accent="success"
+          />
+        )}
         <MetricCard
-          label="Campaign Aktif"
-          value={String(campaignResult.data.filter((item) => item.status === 'active').length)}
-          detail="Periode berjalan"
-          icon={ClipboardCheck}
+          label="Progres Reward"
+          value={`${Math.min(100, Math.round((verifiedPoints / Math.max(1, activeRewardTarget)) * 100))}%`}
+          detail={
+            pointsNeeded > 0
+              ? `${pointsNeeded} poin lagi menuju target`
+              : `${catalog.rewards.length} program reward aktif`
+          }
+          icon={Gift}
+          accent="gold"
         />
       </section>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(290px,0.6fr)]">
-        <div className="space-y-5 min-w-0">
-          <Card>
-            <CardHeader className="flex-row items-start justify-between gap-3">
-              <div>
-                <CardTitle>Progres Pribadi &amp; Campaign Aktif</CardTitle>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Progres dihitung dari total entri Point Ledger terverifikasi.
-                </p>
-              </div>
-              {currentCampaign ? <Badge variant="success">Aktif</Badge> : null}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {currentCampaign ? (
-                <div className="rounded-md border border-border bg-muted/25 p-4 space-y-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <h2 className="font-semibold">{currentCampaign.title}</h2>
-                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                        {currentCampaign.description}
-                      </p>
-                      <p className="mt-2 font-mono text-xs text-muted-foreground">
-                        Batas pengajuan:{' '}
-                        {formatJakartaDateTime(currentCampaign.submission_deadline_at)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <Link
-                        href={`/employee/campaigns/${currentCampaign.id}`}
-                        className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-muted"
-                      >
-                        Lihat Detail
-                      </Link>
-                      <Link
-                        href={`/employee/submissions/new?campaign=${currentCampaign.id}`}
-                        className="inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
-                      >
-                        Ajukan Sekarang
-                      </Link>
-                    </div>
-                  </div>
-                  <ProgressBar
-                    label={
-                      nextReward
-                        ? `Target Reward Berikutnya: ${nextReward.title}`
-                        : 'Target Milestone Reward Aktif'
-                    }
-                    value={verifiedPoints}
-                    max={activeRewardTarget}
-                    tone="gold"
-                  />
-                </div>
-              ) : (
-                <EmptyState
-                  icon={ClipboardCheck}
-                  title="Belum ada campaign aktif"
-                  description="Campaign aktif akan muncul setelah administrator mengaktifkan dan menerapkan eligibility."
-                />
-              )}
-            </CardContent>
-          </Card>
+      {/* 3. Three Category Cards */}
+      {categoryCards.length > 0 ? (
+        <section aria-label="Kategori kompetisi" className="space-y-3.5">
+          <SectionHeader
+            title="Pilih Kategori Pencapaian"
+            description="Langsung ajukan pencapaian pada salah satu kategori kompetisi yang tersedia."
+            action={
+              <Link
+                href="/employee/campaigns"
+                className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+              >
+                Lihat seluruh kompetisi
+              </Link>
+            }
+          />
+          <CompetitionCategoryGrid categories={categoryCards} campaignId={currentCampaign?.id} />
+        </section>
+      ) : null}
 
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-3">
-              <CardTitle>Aktivitas Pengajuan Terbaru</CardTitle>
+      {/* 4. Asymmetric Arena Below */}
+      <div className="grid gap-7 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.9fr)] xl:items-start">
+        <section aria-label="Aktivitas terbaru" className="min-w-0 space-y-3.5">
+          <SectionHeader
+            title="Aktivitas Saya Terbaru"
+            description="Pantau estimasi, hasil tinjauan, dan poin yang telah disetujui."
+            action={
               <Link
                 href="/employee/submissions"
-                className="text-xs font-medium text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
+                className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
               >
-                Lihat Semua
+                Kelola semua aktivitas
               </Link>
-            </CardHeader>
-            <CardContent>
-              {submissionResult.data.length ? (
-                <div className="divide-y divide-border">
-                  {submissionResult.data.slice(0, 5).map((submission) => (
-                    <Link
-                      key={submission.id}
-                      href={`/employee/submissions/${submission.id}`}
-                      className="flex min-h-16 items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 hover:bg-muted/30 rounded-sm px-1 -mx-1"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{submission.title}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatJakartaDateOnly(submission.occurred_at)} · Est.{' '}
-                          <span className="font-mono">{submission.claimed_points}</span> · Award{' '}
-                          <span className="font-mono font-semibold text-foreground">
-                            {submission.awarded_points}
-                          </span>
-                        </p>
-                      </div>
-                      <StatusBadge status={submission.status} />
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={Award}
-                  title="Belum ada pengajuan"
-                  description="Ajukan pencapaian pertama Anda pada campaign yang tersedia."
-                  action={
-                    <Link
-                      href="/employee/submissions/new"
-                      className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-                    >
-                      Ajukan Pencapaian
-                    </Link>
-                  }
-                />
-              )}
-            </CardContent>
-          </Card>
-        </div>
+            }
+          />
 
-        <aside className="space-y-5">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle>Klasemen Ringkas</CardTitle>
-              <Badge variant="gold">Master</Badge>
-            </CardHeader>
-            <CardContent>
-              {leaderboardResult.entries.length ? (
-                <ol className="space-y-2">
-                  {leaderboardResult.entries.slice(0, 5).map((row) => (
-                    <li
-                      key={row.user_id}
-                      className={`grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-3 py-2.5 ${
-                        row.is_current_user || row.employee_code === user.employeeCode
-                          ? 'border-brand-gold/50 bg-accent/60'
-                          : 'border-border'
-                      }`}
-                    >
-                      <span className="font-mono text-xs font-semibold tabular-nums">
-                        #{row.rank_position}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{row.full_name}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">
-                          {row.region_name}
-                        </p>
-                      </div>
-                      <span className="font-mono text-sm font-semibold tabular-nums">
-                        {row.total_points}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Peringkat akan muncul setelah poin terverifikasi tersedia.
-                </p>
-              )}
-              <Link
-                href="/employee/leaderboard"
-                className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-card text-sm font-medium hover:bg-muted"
-              >
-                Buka Leaderboard Lengkap
-              </Link>
-            </CardContent>
-          </Card>
+          {timelineItems.length > 0 ? (
+            <Card>
+              <CardContent className="pt-2 pb-2">
+                <ActivityTimeline items={timelineItems} />
+              </CardContent>
+            </Card>
+          ) : (
+            <EmptyState
+              icon={Award}
+              title="Belum ada pengajuan pencapaian"
+              description="Ajukan pencapaian pertama Anda pada salah satu kategori di atas."
+              action={
+                <Link href="/employee/submissions/new" className={buttonVariants()}>
+                  Ajukan Pencapaian
+                </Link>
+              }
+            />
+          )}
+        </section>
 
+        <aside className="grid gap-6 md:grid-cols-2 xl:grid-cols-1">
           <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2">
-                <Gift className="h-4 w-4 text-brand-gold" />
-                <span>Reward &amp; Notifikasi</span>
-              </CardTitle>
-              <Link
-                href="/employee/rewards"
-                className="text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                Detail
-              </Link>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="rounded-md border border-border bg-muted/30 p-3 text-xs space-y-1">
-                <p className="font-semibold text-foreground">
-                  {rewardResult.awards.length
-                    ? `${rewardResult.awards.length} Penghargaan Tercatat`
-                    : `${rewardResult.rewards.length} Reward Aktif Tersedia`}
-                </p>
-                <p className="text-muted-foreground">
-                  Reward bersifat pengakuan internal; bukan sistem penukaran uang tunai.
+            <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
+              <div>
+                <CardTitle>Klasemen Ringkas</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {currentCampaign?.title ?? 'Kompetisi Aktif'}
                 </p>
               </div>
-
-              {notifResult.data.length ? (
-                <ul className="space-y-2">
-                  {notifResult.data.slice(0, 3).map((notif) => (
-                    <li
-                      key={notif.id}
-                      className={`rounded-md border p-3 text-xs ${
-                        notif.is_read
-                          ? 'border-border bg-card'
-                          : 'border-brand-gold/40 bg-accent/40'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-semibold text-foreground flex items-center gap-1.5">
-                          <Bell className="h-3.5 w-3.5 text-brand-gold shrink-0" />
-                          <span>{notif.title}</span>
-                        </p>
-                        {!notif.is_read ? (
-                          <form action={markNotificationReadAction}>
-                            <input type="hidden" name="notificationId" value={notif.id} />
-                            <button
-                              type="submit"
-                              className="text-[11px] font-medium text-primary underline-offset-2 hover:underline shrink-0"
-                            >
-                              Tandai dibaca
-                            </button>
-                          </form>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-muted-foreground leading-5">{notif.body}</p>
-                    </li>
-                  ))}
-                </ul>
+              <Link
+                href={
+                  currentCampaign
+                    ? `/employee/leaderboard?campaign=${currentCampaign.id}`
+                    : '/employee/leaderboard'
+                }
+                className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+              >
+                Lihat klasemen
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {previewRows.length > 0 ? (
+                <>
+                  <div className="space-y-1">
+                    {previewRows.map((row) => (
+                      <LeaderboardRowItem key={row.userId} row={row} />
+                    ))}
+                  </div>
+                  {personalRank && personalRank.total_points > 0 && !isPersonalInTopFive ? (
+                    <div className="border-t border-border/80 pt-2">
+                      <LeaderboardRowItem
+                        row={{
+                          userId: personalRank.user_id,
+                          rank: personalRank.rank_position,
+                          fullName: personalRank.full_name,
+                          employeeCode: personalRank.employee_code,
+                          regionName: personalRank.region_name,
+                          points: personalRank.total_points,
+                          isCurrentUser: true,
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </>
               ) : (
-                <p className="text-xs text-muted-foreground">Belum ada notifikasi terbaru.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Klasemen diperbarui setelah ada pengajuan yang disetujui.
+                </p>
               )}
             </CardContent>
           </Card>
+
+          <RewardRecognitionCard
+            awardsCount={catalog.awards.filter((award) => award.status !== 'revoked').length}
+            availableRewardsCount={catalog.rewards.length}
+            nextRewardTitle={nextReward?.title}
+            pointsNeeded={pointsNeeded}
+          />
         </aside>
       </div>
-    </div>
+    </ContentContainer>
   );
 }

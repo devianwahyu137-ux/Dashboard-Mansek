@@ -51,10 +51,10 @@ export function LoginForm({ nextPath }: LoginFormProps) {
   }
 
   return (
-    <Card className="w-full max-w-md border-border shadow-sm">
-      <CardHeader className="space-y-2 border-b border-border/70 pb-5">
+    <Card variant="elevated" className="w-full max-w-md">
+      <CardHeader className="space-y-2 border-b border-border/80 pb-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-brand-navy text-sm font-bold tracking-wider text-brand-gold border border-brand-gold/40">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-brand-navy text-xs font-bold tracking-wider text-brand-gold">
             A3
           </div>
           <div>
@@ -64,12 +64,12 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         </div>
       </CardHeader>
 
-      <CardContent className="pt-5">
+      <CardContent className="pt-6">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           {serverError ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive-surface p-3 text-sm text-destructive"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{serverError}</span>
@@ -82,7 +82,6 @@ export function LoginForm({ nextPath }: LoginFormProps) {
               id="email"
               type="email"
               autoComplete="email"
-              className="h-11"
               placeholder="nama.pengguna@area3-demo.invalid"
               aria-invalid={Boolean(errors.email)}
               {...register('email')}
@@ -101,7 +100,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                className="h-11 pr-11"
+                className="pr-11"
                 placeholder="Masukkan kata sandi akun Anda"
                 aria-invalid={Boolean(errors.password)}
                 {...register('password')}
@@ -110,7 +109,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -122,13 +121,13 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             ) : null}
           </div>
 
-          <Button type="submit" className="min-h-11 w-full" disabled={isPending}>
+          <Button type="submit" size="lg" className="w-full" disabled={isPending}>
             <Lock className="h-4 w-4" />
-            <span>{isPending ? 'Memverifikasi Sesi...' : 'Masuk ke Workspace'}</span>
+            <span>{isPending ? 'Memverifikasi Sesi...' : 'Masuk ke Portal'}</span>
           </Button>
 
-          <div className="flex items-start gap-2.5 rounded-md border border-border bg-muted/45 p-3 text-xs leading-5 text-muted-foreground">
-            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-elevated/70 p-3 text-xs leading-5 text-muted-foreground">
+            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" aria-hidden="true" />
             <span>
               Akses bersifat undangan atau dikelola oleh Administrator Area 3. Registrasi publik
               dinonaktifkan.

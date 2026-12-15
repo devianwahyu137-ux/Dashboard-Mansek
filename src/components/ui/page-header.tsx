@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 
 export interface BreadcrumbItem {
   label: string;
@@ -15,6 +15,7 @@ interface PageHeaderProps {
   title: string;
   description?: string;
   status?: string;
+  statusVariant?: BadgeProps['variant'];
   actions?: ReactNode;
 }
 
@@ -24,10 +25,11 @@ export function PageHeader({
   title,
   description,
   status,
+  statusVariant = 'navy',
   actions,
 }: PageHeaderProps) {
   return (
-    <header className="mb-6 flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-6 flex flex-col gap-4 border-b border-border/80 pb-5 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0 space-y-2">
         {breadcrumbs && breadcrumbs.length > 0 ? (
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs">
@@ -39,31 +41,41 @@ export function PageHeader({
                 {crumb.href ? (
                   <Link
                     href={crumb.href}
-                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    className="text-muted-foreground transition-colors hover:text-foreground"
                   >
                     {crumb.label}
                   </Link>
                 ) : (
-                  <span className="font-medium text-foreground">{crumb.label}</span>
+                  <span aria-current="page" className="font-medium text-foreground">
+                    {crumb.label}
+                  </span>
                 )}
               </span>
             ))}
           </nav>
         ) : null}
+
         {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {eyebrow}
           </p>
         ) : null}
+
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
-          {status ? <Badge variant="gold">{status}</Badge> : null}
+          <h1 className="text-[26px] leading-[1.2] font-semibold tracking-[-0.02em] text-foreground sm:text-[30px]">
+            {title}
+          </h1>
+          {status ? <Badge variant={statusVariant}>{status}</Badge> : null}
         </div>
+
         {description ? (
           <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap shrink-0 items-center gap-2">{actions}</div> : null}
+
+      {actions ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
+      ) : null}
     </header>
   );
 }

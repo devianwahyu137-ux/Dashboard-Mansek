@@ -51,8 +51,13 @@ describe('RBAC & authorization guards', () => {
     expect(canAccessRoute(['EMPLOYEE'], '/admin')).toBe(false);
     expect(canAccessRoute(['MANAGEMENT'], '/management')).toBe(true);
     expect(canAccessRoute(['MANAGEMENT'], '/admin')).toBe(false);
+    expect(canAccessRoute(['MANAGEMENT'], '/reviewer')).toBe(false);
     expect(canAccessRoute(['REVIEWER', 'EMPLOYEE'], '/reviewer')).toBe(true);
     expect(canAccessRoute(['REVIEWER', 'EMPLOYEE'], '/employee')).toBe(true);
+    expect(canAccessRoute(['ADMIN'], '/reviewer')).toBe(true);
+    expect(canAccessRoute(['ADMIN'], '/reviewer/queue')).toBe(true);
+    expect(canAccessRoute(['MANAGEMENT'], '/profile')).toBe(true);
+    expect(canAccessRoute([], '/profile')).toBe(false);
   });
 
   it('identifies protected routes accurately', () => {
@@ -61,6 +66,7 @@ describe('RBAC & authorization guards', () => {
     expect(isProtectedPath('/admin')).toBe(true);
     expect(isProtectedPath('/management')).toBe(true);
     expect(isProtectedPath('/dashboard')).toBe(true);
+    expect(isProtectedPath('/profile')).toBe(true);
     expect(isProtectedPath('/login')).toBe(false);
     expect(isProtectedPath('/api/health')).toBe(false);
   });

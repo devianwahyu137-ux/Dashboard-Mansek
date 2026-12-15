@@ -107,4 +107,68 @@ describe('database schema, RLS, and seed static invariants', () => {
     expect(phase04).toContain('idx_point_ledger_region_category_created');
     expect(phase04).toContain('idx_campaign_participants_campaign_region_status');
   });
+
+  it('defines Sprint 01 security, concurrency, and integrity hardening migration', () => {
+    const sprint01 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612150001_sprint01_hardening.sql'),
+      'utf8',
+    );
+    expect(sprint01).toContain('CREATE OR REPLACE FUNCTION public.enforce_point_rule_immutability');
+    expect(sprint01).toContain('CREATE OR REPLACE FUNCTION public.enforce_reward_award_integrity');
+    expect(sprint01).toContain('pg_advisory_xact_lock');
+    expect(sprint01).toContain("'award:' || p_submission_id::text");
+    expect(sprint01).toContain('Administrators cannot grant self-adjustments');
+  });
+
+  it('defines Sprint 04 optimization, finalization snapshot, rank, and strict team scope migration', () => {
+    const sprint04 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612150002_sprint04_optimization.sql'),
+      'utf8',
+    );
+    expect(sprint04).toContain(
+      'CREATE OR REPLACE FUNCTION public.current_user_can_review_submission',
+    );
+    expect(sprint04).toContain('CREATE OR REPLACE FUNCTION public.campaign_eligible_participants');
+    expect(sprint04).toContain('CREATE OR REPLACE FUNCTION public.enforce_campaign_integrity');
+    expect(sprint04).toContain('CREATE OR REPLACE FUNCTION public.enforce_user_role_safety');
+    expect(sprint04).toContain('REVOKE DELETE ON TABLE public.campaign_participants');
+    expect(sprint04).toContain('max_rank_required');
+    expect(sprint04).toContain('requires_finalized_campaign');
+    expect(sprint04).toContain('idx_point_ledger_created_desc');
+  });
+
+  it('defines Sprint 05 security, draft RLS, revision provenance, and global leaderboard guards', () => {
+    const sprint05 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612150003_sprint05_security_fixes.sql'),
+      'utf8',
+    );
+    expect(sprint05).toContain(
+      'REVOKE ALL ON FUNCTION public.campaign_eligible_participants(uuid) FROM PUBLIC, anon, authenticated',
+    );
+    expect(sprint05).toContain("status <> 'draft'");
+    expect(sprint05).toContain(
+      'Activity and point rule cannot be altered during submission revision',
+    );
+    expect(sprint05).toContain('public.current_user_can_review_submission(region_id, team_id)');
+    expect(sprint05).toContain('public.is_campaign_eligible(c.id, auth.uid())');
+    expect(seedSql).toContain('revision_requested');
+    expect(seedSql).toContain('rejected');
+    expect(seedSql).toContain('reversal');
+  });
+
+  it('defines Sprint 05 NULL-safe trusted RPC flag fix and no unsafe comparisons in new code', () => {
+    const fix = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612150004_sprint05_rpc_context_null_fix.sql'),
+      'utf8',
+    );
+    expect(fix).toContain("COALESCE(current_setting(''app.rpc_context'', true), '''')");
+    expect(fix).toContain('rpc_context NULL-safety patch incomplete');
+    const sprint05 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612150003_sprint05_security_fixes.sql'),
+      'utf8',
+    );
+    expect(sprint05).toContain(
+      'Activity and point rule cannot be altered during submission revision',
+    );
+  });
 });

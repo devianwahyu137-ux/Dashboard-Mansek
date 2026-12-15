@@ -1,7 +1,10 @@
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
 import { PageHeader } from '@/components/ui/page-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getEmployeeSubmission } from '@/features/employee/server';
@@ -17,27 +20,25 @@ export default async function SubmissionDetailPage({
 }) {
   const user = await requireWorkspaceAccess('/employee/submissions');
   const { id } = await params;
-  const result = await getEmployeeSubmission(id);
+  const result = await getEmployeeSubmission(id, user.id);
 
   if (result.error || !result.data) {
     return (
-      <div>
+      <ContentContainer variant="focused" className="space-y-6">
         <PageHeader
           eyebrow="Detail Pengajuan"
           breadcrumbs={[
-            { label: 'Ringkasan', href: '/employee' },
-            { label: 'Pengajuan', href: '/employee/submissions' },
+            { label: 'Beranda', href: '/employee' },
+            { label: 'Aktivitas Saya', href: '/employee/submissions' },
             { label: 'Tidak Ditemukan' },
           ]}
           title="Pengajuan tidak tersedia"
         />
-        <div
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          {result.error ?? 'Pengajuan tidak ditemukan atau berada di luar akses Anda.'}
-        </div>
-      </div>
+        <StateBanner
+          tone="denied"
+          description={result.error ?? 'Pengajuan tidak ditemukan atau berada di luar akses Anda.'}
+        />
+      </ContentContainer>
     );
   }
 
@@ -57,84 +58,103 @@ export default async function SubmissionDetailPage({
   const canWithdraw = ['draft', 'submitted', 'revision_requested'].includes(submission.status);
 
   return (
-    <div>
+    <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
         eyebrow="Detail Pengajuan"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/employee' },
-          { label: 'Pengajuan', href: '/employee/submissions' },
+          { label: 'Beranda', href: '/employee' },
+          { label: 'Aktivitas Saya', href: '/employee/submissions' },
           { label: 'Detail' },
         ]}
         title={submission.title}
-        description={`${campaign?.title ?? 'Campaign'} · ${categoryRelation?.name ?? 'Kategori'} · ${activity?.name ?? 'Aktivitas'}`}
+        description={`${campaign?.title ?? 'Kompetisi'} · ${categoryRelation?.name ?? 'Kategori'} · ${activity?.name ?? 'Aktivitas'}`}
         actions={
-          <Link
-            href="/employee/submissions"
-            className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
-          >
-            Kembali
+          <Link href="/employee/submissions" className={buttonVariants({ variant: 'outline' })}>
+            Kembali ke Aktivitas
           </Link>
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {submission.status === 'revision_requested' ? (
+        <StateBanner
+          tone="warning"
+          title="Pengajuan memerlukan perbaikan"
+          description="Periksa catatan Reviewer di samping, sesuaikan detail Anda, lalu kirim ulang untuk dinilai kembali."
+          action={
+            <Link
+              href={`/employee/submissions/${submission.id}/revision`}
+              className={buttonVariants({ size: 'sm' })}
+            >
+              Perbaiki &amp; Ajukan Ulang
+            </Link>
+          }
+        />
+      ) : null}
+
+      {submission.status === 'rejected' ? (
+        <StateBanner
+          tone="error"
+          title="Pengajuan tidak dapat disetujui"
+          description={
+            [...submission.submission_reviews]
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+              .find((item) => item.notes)?.notes ??
+            'Pengajuan tidak memenuhi kriteria yang berlaku sehingga tidak menghasilkan poin resmi.'
+          }
+        />
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <Card>
-          <CardHeader className="flex-row items-center justify-between gap-2">
+          <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
             <CardTitle>Informasi Pencapaian</CardTitle>
             <StatusBadge status={submission.status} />
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-5 pt-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <p className="text-xs text-muted-foreground">Tanggal pencapaian (WIB)</p>
-                <p className="mt-1 text-sm font-medium">
+                <p className="mt-1 text-sm font-medium text-foreground">
                   {formatJakartaDateOnly(submission.occurred_at)}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Dikirim pada (WIB)</p>
-                <p className="mt-1 font-mono text-xs text-muted-foreground">
+                <p className="mt-1 text-sm text-foreground tabular-nums">
                   {submission.submitted_at ? formatJakartaDateTime(submission.submitted_at) : '—'}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Estimasi sementara</p>
-                <p className="mt-1 font-mono text-lg font-semibold tabular-nums">
+                <p className="text-xs text-muted-foreground">Estimasi awal</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
                   {submission.claimed_points} poin
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Poin resmi (Point Ledger)</p>
-                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-success">
-                  {submission.awarded_points} poin
+                <p className="text-xs text-muted-foreground">Poin resmi diperoleh</p>
+                <p
+                  className={`mt-1 text-lg font-semibold tabular-nums ${
+                    submission.status === 'approved' && submission.awarded_points > 0
+                      ? 'text-success'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  {submission.status === 'approved'
+                    ? `+${submission.awarded_points} poin`
+                    : '0 poin (belum masuk klasemen)'}
                 </p>
               </div>
             </div>
 
             <div>
               <p className="text-xs text-muted-foreground">Deskripsi &amp; referensi bukti</p>
-              <p className="mt-1.5 whitespace-pre-wrap rounded-md border border-border bg-muted/25 p-3.5 text-sm leading-6">
+              <p className="mt-1.5 whitespace-pre-wrap rounded-xl border border-border bg-elevated/50 p-4 text-sm leading-6 text-foreground">
                 {submission.description || 'Tidak ada deskripsi tambahan.'}
               </p>
             </div>
 
-            {submission.status === 'revision_requested' ? (
-              <div className="rounded-md border border-brand-gold/40 bg-accent px-4 py-3.5 text-sm space-y-3">
-                <p className="font-medium text-accent-foreground">
-                  Pengajuan memerlukan revisi. Periksa catatan reviewer di samping, perbaiki detail,
-                  lalu ajukan kembali.
-                </p>
-                <Link
-                  href={`/employee/submissions/${submission.id}/revision`}
-                  className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-                >
-                  Perbaiki &amp; Ajukan Ulang
-                </Link>
-              </div>
-            ) : null}
-
             {canWithdraw ? (
-              <div className="border-t border-border pt-4">
+              <div className="border-t border-border/80 pt-4">
                 <WithdrawButton submissionId={submission.id} />
               </div>
             ) : null}
@@ -142,10 +162,10 @@ export default async function SubmissionDetailPage({
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="border-b border-border/80 py-4">
             <CardTitle>Riwayat &amp; Catatan Reviewer</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-5">
             {submission.submission_reviews.length ? (
               <ol className="space-y-3">
                 {[...submission.submission_reviews]
@@ -153,28 +173,29 @@ export default async function SubmissionDetailPage({
                   .map((review, index) => (
                     <li
                       key={`${review.created_at}-${index}`}
-                      className="rounded-md border border-border p-3 space-y-2"
+                      className="space-y-2 rounded-xl border border-border/80 bg-elevated/40 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <StatusBadge status={review.decision} />
-                        <span className="font-mono text-[11px] text-muted-foreground">
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
                           {formatJakartaDateTime(review.created_at)}
                         </span>
                       </div>
                       {review.points_decided !== null ? (
-                        <p className="font-mono text-sm font-semibold tabular-nums">
-                          {review.points_decided} poin diputuskan
+                        <p className="text-sm font-semibold tabular-nums text-foreground">
+                          {review.points_decided} poin disetujui
                         </p>
                       ) : null}
-                      <p className="text-sm text-muted-foreground leading-5">
-                        {review.notes || 'Tidak ada catatan.'}
+                      <p className="text-sm leading-5 text-muted-foreground">
+                        {review.notes || 'Tidak ada catatan tambahan.'}
                       </p>
                     </li>
                   ))}
               </ol>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Belum ada keputusan reviewer. Pengajuan berada dalam antrean tinjauan.
+                Belum ada keputusan peninjauan. Pengajuan saat ini sedang berada dalam antrean
+                verifikasi.
               </p>
             )}
           </CardContent>
@@ -182,6 +203,6 @@ export default async function SubmissionDetailPage({
       </div>
 
       <p className="sr-only">Pengguna {user.fullName} melihat detail pengajuan miliknya.</p>
-    </div>
+    </ContentContainer>
   );
 }

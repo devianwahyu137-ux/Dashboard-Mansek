@@ -3,7 +3,8 @@
 import { useActionState, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Input, Label } from '@/components/ui/input';
+import { Input, Label, Select } from '@/components/ui/input';
+import { StateBanner } from '@/components/ui/state-banner';
 import { updateOwnProfileAction, type ProfileActionState } from '@/features/auth/actions';
 
 interface ProfilePreferencesFormProps {
@@ -24,25 +25,11 @@ export function ProfilePreferencesForm({
 
   return (
     <form action={action} className="space-y-4">
-      {state.error ? (
-        <div
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          role="alert"
-        >
-          {state.error}
-        </div>
-      ) : null}
-      {state.message ? (
-        <div
-          className="rounded-md border border-success/30 bg-success-surface px-3 py-2 text-sm text-success"
-          role="status"
-        >
-          {state.message}
-        </div>
-      ) : null}
+      {state.error ? <StateBanner tone="error" description={state.error} /> : null}
+      {state.message ? <StateBanner tone="success" description={state.message} /> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="fullName">Nama Tampilan</Label>
           <Input
             id="fullName"
@@ -51,29 +38,30 @@ export function ProfilePreferencesForm({
             onChange={(event) => setFullName(event.target.value)}
             minLength={2}
             maxLength={120}
-            className="h-11"
             required
           />
+          <p className="text-xs text-muted-foreground">
+            Ditampilkan pada sapaan beranda dan ringkasan aktivitas Anda.
+          </p>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="preferredLocale">Preferensi Format Bahasa / Tanggal</Label>
-          <select
+        <div className="space-y-1.5">
+          <Label htmlFor="preferredLocale">Preferensi Format Bahasa &amp; Waktu</Label>
+          <Select
             id="preferredLocale"
             name="preferredLocale"
             value={preferredLocale}
             onChange={(event) =>
               setPreferredLocale(event.target.value === 'en-US' ? 'en-US' : 'id-ID')
             }
-            className="h-11 w-full rounded-md border border-input bg-card px-3 text-sm"
           >
             <option value="id-ID">Bahasa Indonesia (id-ID · WIB)</option>
             <option value="en-US">English Business (en-US · WIB)</option>
-          </select>
+          </Select>
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <Button type="submit" className="min-h-11" disabled={pending}>
+      <div className="flex justify-end pt-1">
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? 'Menyimpan...' : 'Simpan Preferensi Profil'}
         </Button>
       </div>

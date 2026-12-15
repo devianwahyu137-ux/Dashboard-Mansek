@@ -1,7 +1,12 @@
+import { Award } from 'lucide-react';
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ContentContainer } from '@/components/ui/content-container';
+import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getSubmissionOptions } from '@/features/employee/server';
 import { SubmissionForm } from '@/features/submissions/components/submission-form';
@@ -12,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export default async function NewSubmissionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ campaign?: string }>;
+  searchParams: Promise<{ campaign?: string; category?: string }>;
 }) {
   await requireWorkspaceAccess('/employee/submissions/new');
   const [options, params] = await Promise.all([getSubmissionOptions(), searchParams]);
@@ -20,52 +25,50 @@ export default async function NewSubmissionPage({
   const defaultOccurredAt = toJakartaDateInputValue(new Date());
 
   return (
-    <div>
+    <ContentContainer variant="form" className="space-y-6">
       <PageHeader
-        eyebrow="Pengajuan Pencapaian"
+        eyebrow="Ajukan Pencapaian"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/employee' },
-          { label: 'Pengajuan', href: '/employee/submissions' },
+          { label: 'Beranda', href: '/employee' },
+          { label: 'Aktivitas Saya', href: '/employee/submissions' },
           { label: 'Baru' },
         ]}
         title="Ajukan Pencapaian"
-        description="Lengkapi laporan pencapaian pada kategori dan aktivitas campaign aktif."
+        description="Pilih kategori pencapaian dan lengkapi detail seperlunya sesuai aktivitas kompetisi aktif."
         actions={
           <Link
             href="/employee/submissions"
-            className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
+            className={buttonVariants({ variant: 'outline', size: 'default' })}
           >
-            Kembali ke Riwayat
+            Kembali ke Aktivitas
           </Link>
         }
       />
 
       {options.error ? (
-        <div
-          className="mb-5 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          Form tidak dapat dimuat. {options.error}
-        </div>
+        <StateBanner tone="error" title="Form tidak dapat dimuat" description={options.error} />
       ) : null}
 
-      <Card>
-        <CardContent className="pt-6">
-          {options.campaigns.length ? (
+      {options.campaigns.length ? (
+        <Card>
+          <CardContent className="pt-6">
             <SubmissionForm
               campaigns={options.campaigns}
               activities={options.activities}
               initialCampaignId={params.campaign}
+              initialCategoryId={params.category}
               initialIdempotencyKey={initialIdempotencyKey}
               defaultOccurredAt={defaultOccurredAt}
             />
-          ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Tidak ada campaign aktif yang dapat menerima pengajuan saat ini.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <EmptyState
+          icon={Award}
+          title="Belum ada kompetisi aktif"
+          description="Kompetisi aktif belum tersedia untuk menerima pengajuan pencapaian saat ini."
+        />
+      )}
+    </ContentContainer>
   );
 }

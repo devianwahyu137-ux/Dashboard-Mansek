@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { escapeCsvValue, submissionsToCsv } from '@/features/reporting/csv';
-import { computeParticipationRate } from '@/features/reporting/metrics';
+import {
+  computeParticipationRate,
+  resolveEligibleCampaignPairs,
+} from '@/features/reporting/metrics';
 
 describe('reporting CSV safety', () => {
-  it('prefixes spreadsheet formula characters including tab and carriage return', () => {
+  it('prefixes spreadsheet formula characters including tab, newline, leading whitespace, and carriage return', () => {
     expect(escapeCsvValue('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
     expect(escapeCsvValue('+123')).toBe("'+123");
     expect(escapeCsvValue('@cmd')).toBe("'@cmd");
     expect(escapeCsvValue('\t=1+1')).toBe("'\t=1+1");
+    expect(escapeCsvValue(' =1+1')).toBe("' =1+1");
+    expect(escapeCsvValue('\n=1+1')).toBe('"\'\n=1+1"');
   });
 
   it('quotes commas and quotes correctly', () => {
@@ -51,5 +56,50 @@ describe('reporting CSV safety', () => {
       ],
     );
     expect(rate).toBe(67);
+  });
+
+  it('resolves open_all eligibility for active EMPLOYEE accounts while excluding admin-only and ineligible overrides', () => {
+    const pairs = resolveEligibleCampaignPairs({
+      campaigns: [
+        {
+          id: 'c-open',
+          status: 'active',
+          eligibility_mode: 'open_all',
+          target_region_id: null,
+        },
+        {
+          id: 'c-enrolled',
+          status: 'active',
+          eligibility_mode: 'enrolled_only',
+          target_region_id: null,
+        },
+      ],
+      participants: [
+        {
+          campaign_id: 'c-open',
+          user_id: 'emp-2',
+          region_id: 'r-jabar',
+          eligibility_status: 'ineligible',
+        },
+        {
+          campaign_id: 'c-enrolled',
+          user_id: 'emp-1',
+          region_id: 'r-jabar',
+          eligibility_status: 'eligible',
+        },
+      ],
+      employeeProfiles: [
+        { id: 'admin-1', region_id: null, status: 'active', hasEmployeeRole: false },
+        { id: 'emp-1', region_id: 'r-jabar', status: 'active', hasEmployeeRole: true },
+        { id: 'emp-2', region_id: 'r-jabar', status: 'active', hasEmployeeRole: true },
+        { id: 'rev-emp', region_id: 'r-jabar', status: 'active', hasEmployeeRole: true },
+      ],
+    });
+
+    expect(pairs.map((p) => `${p.campaign_id}:${p.user_id}`).sort()).toEqual([
+      'c-enrolled:emp-1',
+      'c-open:emp-1',
+      'c-open:rev-emp',
+    ]);
   });
 });

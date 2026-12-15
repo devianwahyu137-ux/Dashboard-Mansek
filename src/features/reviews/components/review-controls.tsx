@@ -1,33 +1,77 @@
 'use client';
 
-import { useActionState, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useActionState, useEffect, useRef, useState } from 'react';
 
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Label, Textarea } from '@/components/ui/input';
+import { StateBanner } from '@/components/ui/state-banner';
+import { useToast } from '@/components/ui/toast';
 import { processReviewAction, type ReviewActionState } from '@/features/reviews/actions';
 
 type Decision = 'approved' | 'revision_requested' | 'rejected';
 
+const NOTE_PRESETS: Array<{ label: string; text: string }> = [
+  {
+    label: 'Terverifikasi',
+    text: 'Pencapaian dan referensi bukti telah diverifikasi sesuai ketentuan demo.',
+  },
+  {
+    label: 'Lengkapi Referensi',
+    text: 'Mohon lengkapi nomor referensi atau detail tanggal kegiatan sebelum disetujui.',
+  },
+  {
+    label: 'Tidak Memenuhi Syarat',
+    text: 'Pengajuan belum memenuhi kriteria atau bukti aktivitas yang ditetapkan.',
+  },
+];
+
 export function ReviewControls({
   submissionId,
   initialIdempotencyKey,
+  nextHref,
 }: {
   submissionId: string;
   initialIdempotencyKey: string;
+  nextHref?: string | null;
 }) {
+  const router = useRouter();
+  const { pushToast } = useToast();
   const [state, action, pending] = useActionState<ReviewActionState, FormData>(
     processReviewAction,
     { ok: true },
   );
   const [notes, setNotes] = useState('');
+  const [clientError, setClientError] = useState<string | null>(null);
   const [pendingDecision, setPendingDecision] = useState<Decision | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const decisionInputRef = useRef<HTMLInputElement>(null);
+  const notifiedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (state.ok && state.message) {
+      const marker = `${state.submissionId ?? submissionId}:${state.message}`;
+      if (notifiedKeyRef.current !== marker) {
+        notifiedKeyRef.current = marker;
+        pushToast({
+          title: 'Keputusan Tersimpan',
+          description: state.message,
+          tone: 'success',
+        });
+      }
+      router.refresh();
+    }
+  }, [pushToast, router, state.message, state.ok, state.submissionId, submissionId]);
 
   function requestDecision(decision: Decision) {
     if (notes.trim().length < 3) {
-      formRef.current?.reportValidity();
+      setClientError('Catatan peninjau wajib diisi minimal 3 karakter sebelum memutuskan.');
       return;
     }
+    setClientError(null);
     setPendingDecision(decision);
   }
 
@@ -45,14 +89,14 @@ export function ReviewControls({
     approved: {
       title: 'Setujui pengajuan pencapaian?',
       description:
-        'Poin resmi akan dihitung otomatis oleh database dan dicatat ke Point Ledger secara permanen (hanya dapat dikoreksi lewat reversal).',
+        'Poin resmi akan dihitung otomatis di server dan dicatat secara permanen ke catatan poin peserta.',
       cta: 'Ya, Setujui & Catat Poin',
       destructive: false,
     },
     revision_requested: {
       title: 'Kembalikan untuk revisi?',
       description:
-        'Employee akan menerima notifikasi beserta catatan Anda dan dapat memperbaiki pengajuan.',
+        'Peserta akan menerima notifikasi beserta catatan Anda untuk memperbaiki dan mengirim ulang klaim ini.',
       cta: 'Kirim Permintaan Revisi',
       destructive: false,
     },
@@ -72,66 +116,100 @@ export function ReviewControls({
         <input type="hidden" name="idempotencyKey" value={initialIdempotencyKey} />
         <input ref={decisionInputRef} type="hidden" name="decision" value="approved" />
 
-        {state.error ? (
-          <div
-            className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            {state.error}
-          </div>
-        ) : null}
-        {state.message ? (
-          <div
-            className="rounded-md border border-success/30 bg-success-surface px-3 py-2 text-sm text-success"
-            role="status"
-          >
-            {state.message}
-          </div>
+        {clientError ? <StateBanner tone="error" description={clientError} /> : null}
+        {state.error ? <StateBanner tone="error" description={state.error} /> : null}
+        {state.ok && state.message ? (
+          <StateBanner
+            tone="success"
+            title="Keputusan Tersimpan"
+            description={state.message}
+            action={
+              nextHref ? (
+                <Link href={nextHref} className={buttonVariants({ size: 'sm' })}>
+                  <span>Lanjut ke Antrean Berikutnya</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              ) : undefined
+            }
+          />
         ) : null}
 
         <div className="space-y-2">
-          <label htmlFor="notes" className="text-sm font-medium">
-            Alasan / catatan review
-          </label>
-          <textarea
-            id="notes"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor={`notes-${submissionId}`}>Catatan Keputusan Peninjau</Label>
+            <span className="text-[11px] text-muted-foreground">Minimal 3 karakter</span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" aria-label="Templat catatan cepat">
+            {NOTE_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setNotes(preset.text);
+                  setClientError(null);
+                }}
+                className="inline-flex min-h-8 items-center rounded-md border border-border bg-elevated px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                + {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <Textarea
+            id={`notes-${submissionId}`}
             name="notes"
-            rows={4}
+            rows={3}
             minLength={3}
             maxLength={3000}
             value={notes}
-            onChange={(event) => setNotes(event.target.value)}
+            onChange={(event) => {
+              setNotes(event.target.value);
+              if (clientError && event.target.value.trim().length >= 3) {
+                setClientError(null);
+              }
+            }}
+            aria-invalid={Boolean(clientError || state.error)}
+            aria-describedby={
+              clientError || state.error ? `notes-error-${submissionId}` : undefined
+            }
             required
-            placeholder="Minimal 3 karakter. Wajib diisi untuk persetujuan, revisi, atau penolakan."
-            className="w-full rounded-md border border-input bg-card px-3 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            placeholder="Tuliskan alasan verifikasi, poin yang perlu diperbaiki, atau dasar penolakan."
           />
+          {clientError || state.error ? (
+            <p id={`notes-error-${submissionId}`} className="text-xs text-destructive" role="alert">
+              {clientError ?? state.error}
+            </p>
+          ) : null}
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-3">
-          <button
+        <div className="flex flex-wrap gap-2">
+          <Button
             type="button"
             disabled={pending}
             onClick={() => requestDecision('approved')}
-            className="min-h-11 rounded-md bg-success px-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="min-h-11 flex-1 bg-brand-success text-white hover:bg-brand-success/90"
           >
             Setujui
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
             disabled={pending}
             onClick={() => requestDecision('revision_requested')}
-            className="min-h-11 rounded-md border border-brand-gold/40 bg-accent px-3 text-sm font-semibold text-accent-foreground hover:opacity-90 disabled:opacity-50"
+            className="min-h-11 flex-1 border-brand-gold/50 bg-accent text-accent-foreground hover:bg-accent/80"
           >
             Minta Revisi
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="destructive"
             disabled={pending}
             onClick={() => requestDecision('rejected')}
-            className="min-h-11 rounded-md border border-destructive/35 bg-destructive/10 px-3 text-sm font-semibold text-destructive hover:bg-destructive/15 disabled:opacity-50"
+            className="min-h-11 flex-1"
           >
             Tolak
-          </button>
+          </Button>
         </div>
       </form>
 

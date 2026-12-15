@@ -13,4 +13,15 @@ export const reviewDecisionSchema = z
     path: ['pointsDecided'],
   });
 
+export const processReviewInputSchema = z.object({
+  submissionId: z.string().uuid('ID pengajuan tidak valid.'),
+  decision: z.enum(['approved', 'rejected', 'revision_requested']),
+  notes: z
+    .string()
+    .trim()
+    .min(3, 'Alasan atau catatan review minimal 3 karakter.')
+    .max(3000, 'Catatan maksimal 3000 karakter.'),
+  idempotencyKey: z.string().min(8).max(120).optional(),
+});
+
 export type ReviewDecisionInput = z.infer<typeof reviewDecisionSchema>;

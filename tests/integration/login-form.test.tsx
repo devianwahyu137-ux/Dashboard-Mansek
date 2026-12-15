@@ -13,7 +13,7 @@ describe('LoginForm component', () => {
 
     expect(screen.getByLabelText(/Email Korporat/i)).toBeTruthy();
     expect(screen.getByLabelText(/^Kata Sandi$/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Masuk ke Workspace/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Masuk ke Portal/i })).toBeTruthy();
     expect(screen.getByText(/Registrasi publik dinonaktifkan/i)).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Daftar|Register|Sign up/i })).toBeNull();
   });
@@ -21,7 +21,7 @@ describe('LoginForm component', () => {
   it('shows validation errors on empty submission', async () => {
     render(<LoginForm />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke Workspace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Masuk ke Portal/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Email wajib diisi/i)).toBeTruthy();
