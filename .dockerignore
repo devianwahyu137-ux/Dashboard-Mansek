@@ -1,0 +1,11 @@
+.git
+.gitignore
+.next
+node_modules
+coverage
+playwright-report
+test-results
+.env
+.env*.local
+supabase/.temp
+supabase/.branches
