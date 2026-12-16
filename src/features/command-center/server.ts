@@ -24,7 +24,11 @@ import {
   canEditCommandCenterScope,
   canManageCommandCenter,
   canViewCommandCenter,
+  type CcAccessLevel,
   type CcScopeCode,
+  isManagementOnlyUser,
+  resolveCommandCenterAccessLevel,
+  type RoleCode,
 } from '@/lib/auth/rbac';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -195,6 +199,60 @@ export interface CommandCenterSnapshotRow {
   capturedAt: string;
 }
 
+export interface CcRadarArchiveRow {
+  id: string;
+  archiveKey: string;
+  programId: string | null;
+  itemTitle: string;
+  agendaDate: string | null;
+  archiveKind: 'event' | 'rule';
+  reason: 'manual' | 'historis_done';
+  archivedAt: string;
+}
+
+export interface CcWorkspacePreferenceRow {
+  id: string;
+  presetType: 'priority_workspace' | 'matrix_filter' | 'radar_view' | 'ui_shell';
+  name: string;
+  config: Record<string, unknown>;
+  isDefault: boolean;
+  updatedAt: string;
+}
+
+export interface CcEvidenceReferenceRow {
+  id: string;
+  programId: string;
+  scopeCode: CcScopeCode | null;
+  evidenceKind: 'status_evidence' | 'ho_sync_ref';
+  referenceLabel: string;
+  referenceNote: string;
+  sourceType: string;
+  createdAt: string;
+}
+
+export interface CcAdminDirectoryUser {
+  id: string;
+  fullName: string;
+  email: string;
+  employeeCode: string;
+  regionName: string | null;
+  roleCodes: RoleCode[];
+  ccPermissions: Array<{
+    id: string;
+    accessLevel: 'viewer' | 'pic' | 'manager';
+    regionId: string | null;
+    regionCode: string | null;
+    allowAreaScope: boolean;
+    allowBuddyScope: boolean;
+    isActive: boolean;
+  }>;
+}
+
+export interface CcAdminDirectoryData {
+  regions: Array<{ id: string; code: CcRegionCode; name: string }>;
+  users: CcAdminDirectoryUser[];
+}
+
 export interface CommandCenterOverviewData {
   programs: CcProgramRecord[];
   archivedPrograms: CcProgramRecord[];
@@ -203,7 +261,15 @@ export interface CommandCenterOverviewData {
   kpis: ComputedKpiCard[];
   snapshots: CommandCenterSnapshotRow[];
   radar: ReturnType<typeof buildRadarPeriodEntries>;
+  radarArchives: CcRadarArchiveRow[];
+  workspacePreferences: CcWorkspacePreferenceRow[];
+  evidenceReferences: CcEvidenceReferenceRow[];
+  adminDirectory: CcAdminDirectoryData | null;
   capabilities: {
+    accessLevel: CcAccessLevel;
+    isManagementOnly: boolean;
+    viewerName: string;
+    viewerCode: string;
     canManagePrograms: boolean;
     canEditTargets: boolean;
     editableKpiRegionIds: string[];
@@ -226,6 +292,7 @@ export async function getCommandCenterOverview(
 
   try {
     const supabase = await createSupabaseServerClient();
+    const isAdminManager = canManageCommandCenter(user);
 
     const [
       { data: programRows, error: progErr },
@@ -234,6 +301,8 @@ export async function getCommandCenterOverview(
       { data: kpiTargets, error: tgtErr },
       { data: snapshots, error: snapErr },
       { data: radarArchives, error: radErr },
+      { data: prefRows },
+      { data: evidenceRows },
     ] = await Promise.all([
       supabase
         .from('cc_programs')
@@ -276,8 +345,98 @@ export async function getCommandCenterOverview(
         .select('id, period_month, capture_mode, note, snapshot_payload, captured_at')
         .order('captured_at', { ascending: false })
         .limit(120),
-      supabase.from('cc_radar_archives').select('archive_key').is('restored_at', null),
+      supabase
+        .from('cc_radar_archives')
+        .select(
+          'id, archive_key, program_id, item_title, agenda_date, archive_kind, reason, archived_at',
+        )
+        .is('restored_at', null)
+        .order('archived_at', { ascending: false }),
+      supabase
+        .from('user_workspace_preferences')
+        .select('id, preset_type, name, config, is_default, updated_at')
+        .eq('user_id', user.id)
+        .order('updated_at', { ascending: false }),
+      supabase
+        .from('cc_evidence_references')
+        .select(
+          'id, program_id, scope_code, evidence_kind, reference_label, reference_note, source_type, created_at',
+        )
+        .order('created_at', { ascending: false })
+        .limit(250),
     ]);
+
+    let adminDirectory: CcAdminDirectoryData | null = null;
+    if (isAdminManager) {
+      const [{ data: dirRegions }, { data: dirProfiles }, { data: dirPerms }] = await Promise.all([
+        supabase
+          .from('regions')
+          .select('id, code, name')
+          .in('code', ['JABAR_JUARA', 'JATENG_DIY', 'KALIMANTAN'])
+          .eq('is_active', true)
+          .order('name'),
+        supabase
+          .from('profiles')
+          .select(
+            'id, full_name, email, employee_code, regions(name), user_roles!user_roles_user_id_fkey(is_active, roles(code))',
+          )
+          .eq('status', 'active')
+          .order('full_name')
+          .limit(300),
+        supabase
+          .from('cc_user_permissions')
+          .select(
+            'id, user_id, access_level, region_id, allow_area_scope, allow_buddy_scope, is_active, regions(code)',
+          ),
+      ]);
+
+      const permsByUser = new Map<string, CcAdminDirectoryUser['ccPermissions']>();
+      for (const p of dirPerms ?? []) {
+        const reg = extractOne(p.regions as { code: string } | Array<{ code: string }> | null);
+        const list = permsByUser.get(p.user_id) ?? [];
+        list.push({
+          id: p.id,
+          accessLevel: p.access_level as 'viewer' | 'pic' | 'manager',
+          regionId: p.region_id,
+          regionCode: reg?.code ?? null,
+          allowAreaScope: Boolean(p.allow_area_scope),
+          allowBuddyScope: Boolean(p.allow_buddy_scope),
+          isActive: Boolean(p.is_active),
+        });
+        permsByUser.set(p.user_id, list);
+      }
+
+      adminDirectory = {
+        regions: (dirRegions ?? []).map((r) => ({
+          id: r.id,
+          code: r.code as CcRegionCode,
+          name: r.name,
+        })),
+        users: (dirProfiles ?? []).map((prof) => {
+          const reg = extractOne(prof.regions as { name: string } | Array<{ name: string }> | null);
+          const roleCodes: RoleCode[] = [];
+          const urList = Array.isArray(prof.user_roles) ? prof.user_roles : [];
+          for (const ur of urList) {
+            if (!ur.is_active) continue;
+            const roleRel = extractOne(
+              ur.roles as { code: string } | Array<{ code: string }> | null,
+            );
+            if (roleRel?.code) {
+              roleCodes.push(roleRel.code as RoleCode);
+            }
+          }
+          return {
+            id: prof.id,
+            fullName: prof.full_name,
+            email: prof.email,
+            employeeCode: prof.employee_code,
+            regionName: reg?.name ?? null,
+            roleCodes,
+            ccPermissions: permsByUser.get(prof.id) ?? [],
+          };
+        }),
+      };
+    }
 
     if (progErr || defErr || obsErr || tgtErr || snapErr || radErr) {
       return { data: null, error: 'Gagal memuat data Command Center.' };
@@ -373,9 +532,42 @@ export async function getCommandCenterOverview(
           capturedAt: s.captured_at,
         })),
         radar,
+        radarArchives: (radarArchives ?? []).map((r) => ({
+          id: r.id,
+          archiveKey: r.archive_key,
+          programId: r.program_id,
+          itemTitle: r.item_title,
+          agendaDate: r.agenda_date,
+          archiveKind: r.archive_kind as 'event' | 'rule',
+          reason: r.reason as 'manual' | 'historis_done',
+          archivedAt: r.archived_at,
+        })),
+        workspacePreferences: (prefRows ?? []).map((p) => ({
+          id: p.id,
+          presetType: p.preset_type as CcWorkspacePreferenceRow['presetType'],
+          name: p.name,
+          config: (p.config as Record<string, unknown>) ?? {},
+          isDefault: Boolean(p.is_default),
+          updatedAt: p.updated_at,
+        })),
+        evidenceReferences: (evidenceRows ?? []).map((ev) => ({
+          id: ev.id,
+          programId: ev.program_id,
+          scopeCode: ev.scope_code as CcScopeCode | null,
+          evidenceKind: ev.evidence_kind as 'status_evidence' | 'ho_sync_ref',
+          referenceLabel: ev.reference_label,
+          referenceNote: ev.reference_note,
+          sourceType: ev.source_type,
+          createdAt: ev.created_at,
+        })),
+        adminDirectory,
         capabilities: {
-          canManagePrograms: canManageCommandCenter(user),
-          canEditTargets: canManageCommandCenter(user),
+          accessLevel: resolveCommandCenterAccessLevel(user),
+          isManagementOnly: isManagementOnlyUser(user),
+          viewerName: user.fullName,
+          viewerCode: user.employeeCode,
+          canManagePrograms: isAdminManager,
+          canEditTargets: isAdminManager,
           editableKpiRegionIds,
           editableScopesByProgram,
         },

@@ -1,4 +1,10 @@
-import { ROLE_HOME_ROUTES, type RoleCode } from '@/lib/auth/rbac';
+import {
+  type AuthorizedUser,
+  canViewCommandCenter,
+  resolveCommandCenterAccessLevel,
+  ROLE_HOME_ROUTES,
+  type RoleCode,
+} from '@/lib/auth/rbac';
 
 export type HubId = 'participant' | 'control';
 
@@ -115,11 +121,34 @@ export function resolveActiveHub(pathname: string, roles: readonly RoleCode[]): 
   if (
     pathname.startsWith('/admin') ||
     pathname.startsWith('/reviewer') ||
-    pathname.startsWith('/management')
+    pathname.startsWith('/management') ||
+    pathname.startsWith('/command-center')
   ) {
     return 'control';
   }
   return resolveControlCenterHome(roles) ? 'control' : 'participant';
+}
+
+export const COMMAND_CENTER_NAV_ITEM: NavItemConfig = {
+  id: 'ops-command-center',
+  href: '/command-center',
+  label: 'Command Center',
+  shortLabel: 'Ops Hub',
+  icon: 'compass',
+  matchPrefixes: ['/command-center'],
+};
+
+export function getOperationalCommandNavItem(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): NavItemConfig | null {
+  if (!canViewCommandCenter(user)) {
+    return null;
+  }
+  return {
+    ...COMMAND_CENTER_NAV_ITEM,
+    label:
+      resolveCommandCenterAccessLevel(user) === 'pic' ? 'Command Center (PIC)' : 'Command Center',
+  };
 }
 
 export function getControlCenterNavItems(roles: readonly RoleCode[]): NavItemConfig[] {

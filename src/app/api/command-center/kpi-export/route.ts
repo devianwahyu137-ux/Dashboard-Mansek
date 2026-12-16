@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getSessionUser();
   if (!user) {
     return Response.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });
@@ -16,12 +16,22 @@ export async function GET() {
     );
   }
 
+  const { searchParams } = new URL(request.url);
+  const rawMonth = searchParams.get('month')?.trim() ?? '';
+  const monthFilter = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : null;
+
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('cc_kpi_snapshots')
     .select('id, period_month, capture_mode, note, snapshot_payload, captured_at')
     .order('captured_at', { ascending: false })
     .limit(500);
+
+  if (monthFilter) {
+    query = query.eq('period_month', monthFilter);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     return Response.json({ error: 'Gagal memuat riwayat KPI.' }, { status: 500 });

@@ -53,6 +53,7 @@ import { type AuthorizedUser, ROLE_LABELS, getUniqueRoleCodes } from '@/lib/auth
 import {
   getAuthorizedHubLinks,
   getControlCenterNavItems,
+  getOperationalCommandNavItem,
   isNavItemActive,
   type NavIconKey,
   type NavItemConfig,
@@ -159,11 +160,14 @@ export function AppShell({
   const authorizedHubs = getAuthorizedHubLinks(userRoles);
   const activeHub = resolveActiveHub(pathname, userRoles);
   const isParticipantHub = activeHub === 'participant';
+  const onCommandCenterRoute =
+    pathname === '/command-center' || pathname.startsWith('/command-center/');
+  const operationalNavItem = getOperationalCommandNavItem(user);
   const secondaryHub = authorizedHubs.find((hub) => hub.id !== activeHub);
   const activeHubHome =
     authorizedHubs.find((hub) => hub.id === activeHub)?.href ??
     authorizedHubs[0]?.href ??
-    '/employee';
+    (operationalNavItem ? '/command-center' : '/employee');
 
   const sidebarItems: readonly NavItemConfig[] = isParticipantHub
     ? PARTICIPANT_NAV_ITEMS
@@ -177,7 +181,16 @@ export function AppShell({
         PARTICIPANT_NAV_ITEMS[2]!,
         PARTICIPANT_NAV_ITEMS[3]!,
       ]
-    : sidebarItems.slice(0, 5);
+    : sidebarItems.length > 0
+      ? sidebarItems.slice(0, 5)
+      : operationalNavItem
+        ? [
+            operationalNavItem,
+            ...(userRoles.includes('EMPLOYEE')
+              ? [PARTICIPANT_NAV_ITEMS[0]!, PARTICIPANT_NAV_ITEMS[2]!]
+              : []),
+          ]
+        : [];
 
   const initials = getUserInitials(user.fullName);
 
@@ -217,7 +230,7 @@ export function AppShell({
           aria-label={isParticipantHub ? 'Menu Participant Hub' : 'Menu Control Center'}
           className="space-y-1"
         >
-          {!collapsed ? (
+          {!collapsed && sidebarItems.length > 0 ? (
             <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               {isParticipantHub ? 'Participant Hub' : 'Control Center'}
             </p>
@@ -271,6 +284,55 @@ export function AppShell({
             );
           })}
         </nav>
+
+        {operationalNavItem ? (
+          <div className="border-t border-border/70 pt-3">
+            {!collapsed ? (
+              <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                Modul Operasional
+              </p>
+            ) : null}
+            {(() => {
+              const Icon = ICONS[operationalNavItem.icon];
+              const active = isNavItemActive(pathname, operationalNavItem);
+              const ccLink = (
+                <Link
+                  href={operationalNavItem.href}
+                  onClick={onNavigate}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={collapsed ? operationalNavItem.label : undefined}
+                  className={cn(
+                    'group relative flex min-h-11 items-center rounded-lg text-sm transition-colors',
+                    collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-2.5 px-3 py-2',
+                    active
+                      ? 'border border-brand-gold/45 bg-accent font-semibold text-accent-foreground'
+                      : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0',
+                      active
+                        ? 'text-brand-gold'
+                        : 'text-muted-foreground group-hover:text-foreground',
+                    )}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  {!collapsed ? <span className="truncate">{operationalNavItem.label}</span> : null}
+                </Link>
+              );
+
+              if (!collapsed) return ccLink;
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>{ccLink}</TooltipTrigger>
+                  <TooltipContent side="right">{operationalNavItem.label}</TooltipContent>
+                </Tooltip>
+              );
+            })()}
+          </div>
+        ) : null}
 
         {authorizedHubs.length > 1 ? (
           collapsed && secondaryHub ? (
@@ -449,7 +511,11 @@ export function AppShell({
                   <p className="truncate text-sm font-semibold tracking-tight text-foreground">
                     <span className="min-[360px]:hidden">AREA 3</span>
                     <span className="hidden min-[360px]:inline">
-                      {isParticipantHub ? 'Participant Hub' : 'Control Center'}
+                      {onCommandCenterRoute
+                        ? 'Command Center'
+                        : isParticipantHub
+                          ? 'Participant Hub'
+                          : 'Control Center'}
                     </span>
                   </p>
                   {user.regionName ? (

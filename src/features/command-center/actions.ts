@@ -22,6 +22,7 @@ import {
   type LegacyImportPreviewResult,
   previewLegacyCommandCenterImport,
 } from '@/features/command-center/import';
+import { getProgramStatusHistory } from '@/features/command-center/server';
 import {
   canEditCommandCenterKpiRegion,
   canEditCommandCenterScope,
@@ -423,6 +424,30 @@ export async function saveWorkspacePreferenceAction(
   return { ok: true, message: `Preset "${parsed.data.name}" disimpan.` };
 }
 
+export async function deleteWorkspacePreferenceAction(
+  presetId: string,
+): Promise<CommandCenterActionState> {
+  const user = await requireSessionUser();
+  const parsed = z.string().uuid('ID preset tidak valid.').safeParse(presetId);
+  if (!parsed.success) {
+    return { ok: false, error: 'ID preset tidak valid.' };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from('user_workspace_preferences')
+    .delete()
+    .eq('id', parsed.data)
+    .eq('user_id', user.id);
+
+  if (error) {
+    return { ok: false, error: 'Gagal menghapus preset workspace.' };
+  }
+
+  revalidateCommandCenterPaths();
+  return { ok: true, message: 'Preset workspace dihapus.' };
+}
+
 export async function assignCcPermissionAction(
   input: z.input<typeof ccAssignPermissionSchema>,
 ): Promise<CommandCenterActionState> {
@@ -678,4 +703,13 @@ export async function addCcEvidenceReferenceAction(input: {
 
   revalidateCommandCenterPaths();
   return { ok: true, message: 'Referensi bukti operasional dicatat.' };
+}
+
+export async function loadProgramStatusHistoryAction(programId: string) {
+  const user = await requireSessionUser();
+  const parsed = z.string().uuid('ID program tidak valid.').safeParse(programId);
+  if (!parsed.success) {
+    return { data: [], error: 'ID program tidak valid.' };
+  }
+  return getProgramStatusHistory(user, parsed.data);
 }

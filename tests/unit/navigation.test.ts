@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getAuthorizedHubLinks,
   getControlCenterNavItems,
+  getOperationalCommandNavItem,
   isNavItemActive,
   PARTICIPANT_NAV_ITEMS,
   PARTICIPANT_PRIMARY_ACTION,
@@ -60,7 +61,42 @@ describe('Two-Hub navigation configuration', () => {
 
     expect(resolveActiveHub('/employee/campaigns', ['REVIEWER', 'EMPLOYEE'])).toBe('participant');
     expect(resolveActiveHub('/reviewer/queue', ['REVIEWER', 'EMPLOYEE'])).toBe('control');
+    expect(resolveActiveHub('/command-center', ['EMPLOYEE'])).toBe('control');
     expect(resolveActiveHub('/profile', ['EMPLOYEE'])).toBe('participant');
     expect(resolveActiveHub('/profile', ['ADMIN'])).toBe('control');
+  });
+
+  it('exposes operational Command Center nav item strictly to authorized users', () => {
+    expect(
+      getOperationalCommandNavItem({
+        status: 'active',
+        roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
+        ccPermissions: [],
+      }),
+    ).toBeNull();
+
+    const picItem = getOperationalCommandNavItem({
+      status: 'active',
+      roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: 'r1',
+          regionCode: 'JABAR_JUARA',
+          allowAreaScope: false,
+          allowBuddyScope: false,
+        },
+      ],
+    });
+    expect(picItem?.href).toBe('/command-center');
+    expect(picItem?.label).toBe('Command Center (PIC)');
+
+    const adminItem = getOperationalCommandNavItem({
+      status: 'active',
+      roles: [{ roleCode: 'ADMIN', regionId: null, teamId: null }],
+      ccPermissions: [],
+    });
+    expect(adminItem?.href).toBe('/command-center');
+    expect(adminItem?.label).toBe('Command Center');
   });
 });
