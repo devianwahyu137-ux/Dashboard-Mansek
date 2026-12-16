@@ -1,9 +1,9 @@
-# PROJECT_STATE.md — AREA 3 V3 Architecture, Audit & Blueprint
+# PROJECT_STATE.md — AREA 3 Architecture, Audit & Release Record
 
-**Release Track:** AREA 3 V3 — Sprint 05 (Final QA, Security, Deployment & Mentor Delivery)  
-**Status:** `READY FOR LOCAL MENTOR DEMO` (Cloud: `NOT READY / BLOCKED` — menunggu rotasi secret & sinkronisasi pemilik)  
+**Release Track:** AREA 3 V4 Final — Sprint 03 (Release QA, Security, Deployment & Mentor Handover)  
+**Status:** `READY FOR LOCAL MENTOR DEMO` (Cloud: `NOT READY / BLOCKED` — gerbang `BLK-01` belum selesai)  
 **Last Updated:** 2026-12-16 (Asia/Jakarta)  
-**Baseline Codebase:** `Dashboard Mansek` (`AREA 3 — Performance & Rewards Hub` V2.1 -> V3 Sprint 05, commit `ad247a3` + perbaikan akhir Sprint 05, Next.js `16.5.1` + Supabase PostgreSQL 17)  
+**Baseline Codebase:** `Dashboard Mansek` (`AREA 3 — Performance & Rewards Hub` V4 Final Sprint 02 commit `3a3430e` + Sprint 03 audit & handover, Next.js `16.5.1` + Supabase PostgreSQL 17)  
 **Legacy Reference Audited:** `AREA3_COMMAND_CENTER_V1.00.html` (`1,749` lines, ~`5.6 MB` standalone file; local untracked reference only — never bundled or published)
 
 ---
@@ -578,4 +578,38 @@ V3 builds directly on the verified **V2.1 Corporate Performance Arena** design s
 
 - **Minor Visual Observation:** Pada ponsel selebar `390px` untuk akun Employee ([`03-employee-mobile-390.png`](file:///Users/devianwahyu/Dashboard%20Mansek/docs/v4/screenshots/sprint-02/03-employee-mobile-390.png)), label judul header atas terpotong wajar menjadi `Beranda Kary...` karena berbagi ruang dengan tombol cepat `+ Ajukan`, notifikasi, tema, dan avatar (tanpa overflow horizontal; judul lengkap halaman tetap terlihat di bawahnya).
 - **Unresolved Blockers & Skipped Checks:** Pengujian Playwright menggunakan emulasi Chromium/WebKit lokal (bukan perangkat fisik iPhone/iPad di Safari iOS); `BLK-01` (rotasi kredensial Supabase Cloud & pembatasan public signup), `OQ-01`–`OQ-12`, serta UAT langsung bersama Pak Yogi belum selesai; aset `private/area3-team-banner.png`, `AREA3_COMMAND_CENTER_V1.00.html`, `docs/v3/AREA3_V3_Mentor_Guide.pdf`, dan `.env.local` tetap terisolasi lokal (`git-ignored`, tidak dideploy ke cloud).
-- **V4 Checkpoint:** Demo database lokal direset kembali ke seed sintetis bersih dan perubahan Sprint 02 disiapkan sebagai commit Git lokal aman. **STOP after Sprint 02** — siap untuk demonstrasi lokal kepada mentor & menunggu arahan/keputusan rilis sebelum deployment eksternal.
+- **V4 Checkpoint:** Demo database lokal direset kembali ke seed sintetis bersih dan perubahan Sprint 02 tercatat pada commit `3a3430e`. **STOP after Sprint 02** — berlanjut ke Sprint 03 Release QA & Handover.
+
+---
+
+## 17. AREA 3 V4 Final — Sprint 03: Release QA, Security Gate & Mentor Handover
+
+### 17.1 Independent Security Gate & Deployment Verification
+
+- **Exposed Credentials, Signup Lock & Secret Hygiene (Lokal vs Cloud):**
+  - Konfigurasi lokal ([`supabase/config.toml`](file:///Users/devianwahyu/Dashboard%20Mansek/supabase/config.toml)) terverifikasi mengatur `[auth].enable_signup = false` dengan uji HTTP langsung `POST /auth/v1/signup` mengembalikan status penolakan (`400`/`403`/`422` `signup_disabled`).
+  - Pemindaian Git & bundel (`git ls-files`, `grep`, `npm audit --omit=dev`): **0** secret bocor di repositori/bundel, **0** vulnerability dependensi produksi, dan `private/area3-team-banner.png`, `AREA3_COMMAND_CENTER_V1.00.html`, `docs/v3/AREA3_V3_Mentor_Guide.pdf`, serta `.env.local` dipastikan tidak ditrack Git (dengan fallback vektor otomatis `VERCEL=1` di [`src/lib/assets/team-banner.ts`](file:///Users/devianwahyu/Dashboard%20Mansek/src/lib/assets/team-banner.ts)).
+  - **Evaluasi Gerbang Cloud (`BLK-01`):** `origin/main` masih berada pada rilis V2.1 (`ea6fc5d`, tertinggal `7+` commit dari V3–V4 lokal), tautan CLI `supabase/.temp/project-ref` mengarah ke proyek terpisah `sakikffbqnupswscpees` (_Food Count_), tidak ada konfigurasi `.vercel` lokal, `.env.local` mengarah ke `http://127.0.0.1:54321`, dan belum ada konfirmasi pemilik terkait rotasi `sb_secret_*`, penutupan public signup pada `sojwqfzzxcazgsqokkss`, maupun penggantian kata sandi unik per akun di cloud. Sesuai gerbang keamanan, **deployment remote ditahan (tidak dilakukan)** dan database remote tidak disentuh.
+
+### 17.2 Independent E2E, Integrity & Multi-Viewport Audit
+
+- **Penambahan Uji Audit Sprint 03 ([`tests/e2e/v4-sprint03-release-qa.spec.ts`](file:///Users/devianwahyu/Dashboard%20Mansek/tests/e2e/v4-sprint03-release-qa.spec.ts)):**
+  - **Keamanan API & Rute:** Verifikasi `401` tanpa autentikasi dan `403` untuk `Sinta` (`EMPLOYEE`) pada `/api/reports/submissions` & `/api/command-center/kpi-export` + blokir `/admin/rewards` (`/unauthorized`), serta `Dimas` (`REVIEWER + PIC`) ditolak `403` pada CSV submission sementara diizinkan `200` pada ekspor JSON KPI Command Center.
+  - **KPI Live Recalculation & Concurrent Guard:** Uji **Quick Edit KPI** `Pre Eligible Margin` Jabar (`7 -> 8`) memperbarui rasio Area 3 otomatis dari `113.3%` menjadi `120.0%` & bertahan setelah muat ulang halaman; uji konflik versi bersamaan (`CONFLICT_VERSION`) lintas dua sesi browser independen memblokir timpaan diam-diam dengan pesan `"Data telah diperbarui oleh pengguna lain"`; serta transisi keluar **Command View -> Standard View** terverifikasi.
+  - **Pengelolaan Reward & Responsivitas `1194x834` / `390x844`:** Pembuatan item katalog reward oleh Admin (`/admin/rewards?tab=catalog`) langsung terbaca pada halaman Reward Employee tanpa overflow.
+- **Ringkasan Uji Terverifikasi (Lokal `3a3430e` -> Head Saat Ini):**
+  - **Static & Unit (`3a3430e`, tanpa perubahan kode aplikasi di Sprint 03 selain file uji & dokumen):** `prettier --check` (`PASSED`), `npm run typecheck` (`0` errors), `npm run lint` (`0` warnings/errors), `npm run test` (`13` files / **`66/66` PASSED**), dan `npm run build` (`38` routes) **PASSED**; `npx tsc --noEmit` & `npx eslint` atas [`tests/e2e/v4-sprint03-release-qa.spec.ts`](file:///Users/devianwahyu/Dashboard%20Mansek/tests/e2e/v4-sprint03-release-qa.spec.ts) juga bersih (`0` errors).
+  - **PostgreSQL 17 Live SQL Suites (`5/5` PASSED):** `verify_v21_sprint01_live.sql`, `verify_v21_sprint03_live.sql`, `verify_v3_sprint02_live.sql`, `verify_v4_sprint01_live.sql`, `verify_sprint05_live.sql`.
+  - **Playwright E2E Total Terverifikasi Lintas Sprint 02–03 (`32/32` skenario PASSED di standalone `127.0.0.1:3110`):** `auth-protection.spec.ts` (`8/8`), `command-center-sprint03.spec.ts` (`4/4`), `sprint04-ux-responsive.spec.ts` (`5/5`), `v4-sprint01.spec.ts` (`4/4`), `v4-sprint02.spec.ts` (`3/3`), `sprint05-qa-workflows.spec.ts` (`3/3`), `sprint05-cross-device.spec.ts` (`2/2` Chromium + WebKit `320px–1920px`), dan `v4-sprint03-release-qa.spec.ts` (`3/3`, termasuk `1194x834`).
+  - **Feature Parity Result:** Seluruh fitur aktif wajib dari matriks paritas Bagian 5 beroperasi penuh (`Passed`) kecuali komponen yang memang diblokir/dipensiunkan secara eksplisit (`OQ-04` unggah gambar/OCR tertunda; `VQ-03` offline folder sync digantikan online PostgreSQL + JSON impor; Trading/Karaoke/tiling dipensiunkan).
+
+### 17.3 Handover Artifacts & Formal Release Declaration
+
+- **Panduan Mentor & Penyerahan Teknis Diperbarui (Tanpa Duplikasi Laporan):**
+  - [`docs/v3/MENTOR_GUIDE.md`](file:///Users/devianwahyu/Dashboard%20Mansek/docs/v3/MENTOR_GUIDE.md) — Disederhanakan ke bahasa Indonesia sehari-hari berbasis **dua akun utama** (Employee & Pengelola), alur demo 4–5 menit, URL login terverifikasi (`http://127.0.0.1:3000/login`), tangkapan layar aktual V4, serta penyerahan kredensial terpisah tanpa kata sandi tertanam.
+  - [`docs/v3/HANDOVER.md`](file:///Users/devianwahyu/Dashboard%20Mansek/docs/v3/HANDOVER.md) — Memisahkan setup teknis, isolasi aset tim `private/`, `12` migrasi DB, backup/rollback, checklist `BLK-01`, dan batasan rilis.
+- **Remaining Limitations & Checks Not Run:** Uji lintas ukuran & mesin Chromium/WebKit bersifat emulasi lokal (belum diuji di perangkat fisik iPhone/iPad Safari iOS); UAT manusia langsung bersama Pak Yogi belum dilaksanakan; cloud deployment tetap menunggu penyelesaian `BLK-01` oleh pemilik.
+- **Formal Release Gate Status:**
+  - **Declared Status:** **`READY FOR LOCAL MENTOR DEMO`** _(hanya untuk demonstrasi lokal berdata sintetis; **bukan** persetujuan produksi korporat)_.
+  - **Cloud Demo (`dashboard-mansek.vercel.app`):** **`NOT READY / BLOCKED`** hingga `BLK-01` tuntas dan diuji ulang di URL cloud.
+- **Checkpoint:** Basis data demonstrasi lokal direset bersih via `scripts/reset-demo-db.sh --confirm-local-demo-reset` dan perubahan Sprint 03 dikunci pada commit Git lokal final. **STOP** — menantikan umpan balik mentor.
