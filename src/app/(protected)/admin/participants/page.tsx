@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { DataTable, type DataTableColumn, TablePagination } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { Input, Label, Select } from '@/components/ui/input';
@@ -193,6 +193,7 @@ export default async function AdminParticipantsPage({
       />
 
       <FilterBar
+        key={`${params.q ?? ''}:${params.region ?? ''}:${params.role ?? ''}:${params.status ?? ''}`}
         action="/admin/participants"
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]"
       >
@@ -283,7 +284,10 @@ export default async function AdminParticipantsPage({
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground">{profile.full_name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {profile.employee_code} · {reg?.name ?? 'Lintas Wilayah'}
+                          {profile.employee_code} · {profile.email}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {reg?.name ?? 'Lintas Wilayah'}
                           {team?.name ? ` · ${team.name}` : ''}
                         </p>
                       </div>
@@ -294,6 +298,7 @@ export default async function AdminParticipantsPage({
                         {badges.map((b) => (
                           <Badge key={b.id} variant="navy">
                             {ROLE_LABELS[b.roleCode as RoleCode] ?? b.roleCode}
+                            {b.regionName ? ` · ${b.regionName}` : ''}
                           </Badge>
                         ))}
                       </div>
@@ -315,37 +320,19 @@ export default async function AdminParticipantsPage({
                 );
               }}
             />
+            <TablePagination
+              page={result.page}
+              totalPages={result.totalPages}
+              prevHref={buildPageUrl(result.page - 1)}
+              nextHref={buildPageUrl(result.page + 1)}
+              summaryText={`Halaman ${result.page} dari ${result.totalPages}`}
+            />
           </Card>
-
-          {result.totalPages > 1 ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
-              <span className="text-muted-foreground">
-                Halaman {result.page} dari {result.totalPages}
-              </span>
-              <div className="flex gap-2">
-                {result.page > 1 ? (
-                  <Link
-                    href={buildPageUrl(result.page - 1)}
-                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                  >
-                    Sebelumnya
-                  </Link>
-                ) : null}
-                {result.page < result.totalPages ? (
-                  <Link
-                    href={buildPageUrl(result.page + 1)}
-                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                  >
-                    Berikutnya
-                  </Link>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
         </div>
       ) : (
         <EmptyState
           icon={Users}
+          illustration="empty-filter"
           title="Tidak ada peserta ditemukan"
           description="Coba ubah kata kunci pencarian atau reset filter wilayah dan peran."
           action={

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
+import { TablePagination } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { Input, Label, Select } from '@/components/ui/input';
@@ -14,7 +15,7 @@ import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getReviewerQueue, getSubmissionReviewDetail } from '@/features/governance/server';
 import { SubmissionDetailPanel } from '@/features/reviews/components/submission-detail-panel';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
-import { cn } from '@/lib/utils';
+import { cn, formatPoints, unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,13 +92,15 @@ export default async function ReviewerQueuePage({
   const hasExplicitSelection = Boolean(explicitSelectedId && detailResult.data);
 
   return (
-    <ContentContainer variant="wide" className="space-y-6">
+    <ContentContainer variant="wide" className="space-y-5">
       <PageHeader
         eyebrow="Control Center"
         breadcrumbs={[{ label: 'Ringkasan', href: '/reviewer' }, { label: 'Pusat Persetujuan' }]}
         title="Pusat Persetujuan Pengajuan"
         description="Periksa klaim, bukti aktivitas, serta poin terhitung secara berdampingan tanpa berpindah halaman."
-        status={`${result.counts.pending} Menunggu`}
+        status={
+          result.counts.pending > 0 ? `${result.counts.pending} Antrean Baru` : 'Antrean Bersih'
+        }
         statusVariant={result.counts.pending > 0 ? 'gold' : 'success'}
       />
 
@@ -109,7 +112,7 @@ export default async function ReviewerQueuePage({
       <nav aria-label="Filter status antrean" className="flex flex-wrap gap-2">
         {(
           [
-            { id: 'pending', label: `Menunggu Review (${result.counts.pending})` },
+            { id: 'pending', label: `Menunggu Verifikasi (${result.counts.pending})` },
             { id: 'revision', label: `Perlu Revisi (${result.counts.revision})` },
             { id: 'completed', label: `Selesai (${result.counts.completed})` },
           ] as const
@@ -121,7 +124,7 @@ export default async function ReviewerQueuePage({
               href={buildQueueUrl({ status: tab.id, page: 1, selected: null })}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'inline-flex min-h-10 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors',
+                'inline-flex min-h-11 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors md:min-h-10',
                 active
                   ? 'border-primary/30 bg-primary text-primary-foreground'
                   : 'border-border bg-card text-foreground hover:bg-muted/70',
@@ -133,112 +136,120 @@ export default async function ReviewerQueuePage({
         })}
       </nav>
 
-      {/* Search & Scoped Filters */}
-      <FilterBar
-        action="/reviewer/queue"
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto]"
+      {/* Responsive Filter Bar (compact toggle on small viewports to prioritize queue cards) */}
+      <details
+        open
+        className="group rounded-xl border border-border bg-card shadow-[var(--surface-shadow)]"
       >
-        {statusGroup !== 'pending' ? (
-          <input type="hidden" name="status" value={statusGroup} />
-        ) : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="queue-q" className="text-xs text-muted-foreground">
-            Cari Peserta atau Klaim
-          </Label>
-          <Input
-            id="queue-q"
-            name="q"
-            defaultValue={params.q ?? ''}
-            placeholder="Nama peserta, kode, atau judul..."
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="campaign" className="text-xs text-muted-foreground">
-            Kompetisi
-          </Label>
-          <Select id="campaign" name="campaign" defaultValue={params.campaign ?? ''}>
-            <option value="">Semua Kompetisi</option>
-            {result.campaigns.map((camp) => (
-              <option key={camp.id} value={camp.id}>
-                {camp.title}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="region" className="text-xs text-muted-foreground">
-            Wilayah Kerja
-          </Label>
-          <Select id="region" name="region" defaultValue={params.region ?? ''}>
-            <option value="">Semua Wilayah Terotorisasi</option>
-            {result.regions.map((reg) => (
-              <option key={reg.id} value={reg.id}>
-                {reg.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="category" className="text-xs text-muted-foreground">
-            Kategori
-          </Label>
-          <Select id="category" name="category" defaultValue={params.category ?? ''}>
-            <option value="">Semua Kategori</option>
-            {result.categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="flex items-end gap-2">
-          <Button type="submit" size="lg" className="flex-1 lg:flex-none">
-            <Search className="h-4 w-4" aria-hidden="true" />
-            <span>Filter</span>
-          </Button>
-          {hasActiveFilters ? (
-            <Link
-              href={
-                statusGroup === 'pending'
-                  ? '/reviewer/queue'
-                  : `/reviewer/queue?status=${statusGroup}`
-              }
-              className={buttonVariants({ variant: 'outline', size: 'lg' })}
-            >
-              Reset
-            </Link>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-2.5 text-xs font-semibold text-foreground md:hidden">
+          <span>Saring Antrean {hasActiveFilters ? '(Filter Aktif)' : ''}</span>
+          <span className="text-muted-foreground group-open:hidden">Buka</span>
+          <span className="hidden text-muted-foreground group-open:inline">Tutup</span>
+        </summary>
+        <FilterBar
+          key={`${statusGroup}:${params.q ?? ''}:${params.campaign ?? ''}:${params.region ?? ''}:${params.category ?? ''}`}
+          action="/reviewer/queue"
+          className="grid gap-3 border-0 shadow-none sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto]"
+        >
+          {statusGroup !== 'pending' ? (
+            <input type="hidden" name="status" value={statusGroup} />
           ) : null}
-        </div>
-      </FilterBar>
+          <div className="space-y-1.5">
+            <Label htmlFor="queue-q" className="text-xs text-muted-foreground">
+              Cari Peserta atau Klaim
+            </Label>
+            <Input
+              id="queue-q"
+              name="q"
+              defaultValue={params.q ?? ''}
+              placeholder="Nama peserta, kode, atau judul..."
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="campaign" className="text-xs text-muted-foreground">
+              Kompetisi
+            </Label>
+            <Select id="campaign" name="campaign" defaultValue={params.campaign ?? ''}>
+              <option value="">Semua Kompetisi</option>
+              {result.campaigns.map((camp) => (
+                <option key={camp.id} value={camp.id}>
+                  {camp.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="region" className="text-xs text-muted-foreground">
+              Wilayah Kerja
+            </Label>
+            <Select id="region" name="region" defaultValue={params.region ?? ''}>
+              <option value="">Semua Wilayah Terotorisasi</option>
+              {result.regions.map((reg) => (
+                <option key={reg.id} value={reg.id}>
+                  {reg.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="category" className="text-xs text-muted-foreground">
+              Kategori
+            </Label>
+            <Select id="category" name="category" defaultValue={params.category ?? ''}>
+              <option value="">Semua Kategori</option>
+              {result.categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="flex items-end gap-2">
+            <Button type="submit" size="lg" className="flex-1 lg:flex-none">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span>Filter</span>
+            </Button>
+            {hasActiveFilters ? (
+              <Link
+                href={
+                  statusGroup === 'pending'
+                    ? '/reviewer/queue'
+                    : `/reviewer/queue?status=${statusGroup}`
+                }
+                className={buttonVariants({ variant: 'outline', size: 'lg' })}
+              >
+                Reset
+              </Link>
+            ) : null}
+          </div>
+        </FilterBar>
+      </details>
 
       {result.data.length > 0 || detailResult.data ? (
-        <div className="grid gap-5 lg:grid-cols-[minmax(330px,0.9fr)_minmax(0,1.25fr)] lg:items-start">
-          {/* Left Queue Pane (hidden on mobile when inspecting a selected item) */}
-          <div className={cn('space-y-4', hasExplicitSelection ? 'hidden lg:block' : 'block')}>
+        <div className="grid gap-5 lg:grid-cols-[minmax(320px,0.88fr)_minmax(0,1.25fr)] lg:items-start">
+          {/* Left Queue Pane: independently scrollable on desktop */}
+          <div
+            className={cn(
+              'space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1',
+              hasExplicitSelection ? 'hidden lg:block' : 'block',
+            )}
+          >
             <Card className="overflow-hidden">
               <CardHeader className="border-b border-border/80 py-3.5">
-                <CardTitle className="text-base">
-                  Daftar Pengajuan ({result.counts.total})
-                </CardTitle>
+                <CardTitle className="text-base">Daftar Antrean</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 {result.data.length > 0 ? (
                   <div className="divide-y divide-border/80">
                     {result.data.map((row) => {
-                      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-                      const region = Array.isArray(row.regions) ? row.regions[0] : row.regions;
-                      const activity = Array.isArray(row.activities)
-                        ? row.activities[0]
-                        : row.activities;
-                      const category = activity
-                        ? Array.isArray(activity.categories)
-                          ? activity.categories[0]
-                          : activity.categories
-                        : null;
+                      const profile = unwrapRelation(row.profiles);
+                      const region = unwrapRelation(row.regions);
+                      const activity = unwrapRelation(row.activities);
+                      const category = activity ? unwrapRelation(activity.categories) : undefined;
                       const isSelected = row.id === activeSelectedId;
 
                       return (
@@ -258,8 +269,8 @@ export default async function ReviewerQueuePage({
                             </p>
                             <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
                               {row.status === 'approved'
-                                ? `+${row.awarded_points} poin`
-                                : `Est. ${row.claimed_points}`}
+                                ? `+${formatPoints(row.awarded_points)} poin`
+                                : `Est. ${formatPoints(row.claimed_points)}`}
                             </span>
                           </div>
 
@@ -272,8 +283,9 @@ export default async function ReviewerQueuePage({
                           </div>
 
                           {row.submitted_at ? (
-                            <p className="text-[11px] text-muted-foreground tabular-nums">
-                              Dikirim {formatJakartaDateTime(row.submitted_at)}
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              Dikirim{' '}
+                              {formatJakartaDateTime(row.submitted_at, reviewer.preferredLocale)}
                             </p>
                           ) : null}
                         </Link>
@@ -281,44 +293,29 @@ export default async function ReviewerQueuePage({
                     })}
                   </div>
                 ) : (
-                  <p className="p-6 text-center text-xs text-muted-foreground">
-                    Tidak ada antrean tersisa pada tab ini.
-                  </p>
+                  <div className="p-4">
+                    <EmptyState
+                      icon={ClipboardCheck}
+                      illustration="empty-queue"
+                      title="Tidak ada antrean tersisa"
+                      description="Seluruh entri pada filter tab ini telah selesai diperiksa."
+                    />
+                  </div>
                 )}
               </CardContent>
+              <TablePagination
+                page={result.page}
+                totalPages={result.totalPages}
+                prevHref={buildQueueUrl({ page: result.page - 1, selected: null })}
+                nextHref={buildQueueUrl({ page: result.page + 1, selected: null })}
+              />
             </Card>
-
-            {result.totalPages > 1 ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
-                <span className="text-muted-foreground">
-                  Halaman {result.page} dari {result.totalPages}
-                </span>
-                <div className="flex gap-2">
-                  {result.page > 1 ? (
-                    <Link
-                      href={buildQueueUrl({ page: result.page - 1, selected: null })}
-                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                    >
-                      Sebelumnya
-                    </Link>
-                  ) : null}
-                  {result.page < result.totalPages ? (
-                    <Link
-                      href={buildQueueUrl({ page: result.page + 1, selected: null })}
-                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                    >
-                      Berikutnya
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
           </div>
 
           {/* Right Sticky Detail Inspector Pane */}
           <div
             className={cn(
-              'space-y-4 lg:sticky lg:top-20',
+              'space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1',
               hasExplicitSelection ? 'block' : 'hidden lg:block',
             )}
           >
@@ -326,9 +323,9 @@ export default async function ReviewerQueuePage({
               <div className="lg:hidden">
                 <Link
                   href={buildQueueUrl({ selected: null })}
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  className={buttonVariants({ variant: 'outline', size: 'default' })}
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Kembali ke Daftar Antrean</span>
                 </Link>
               </div>
@@ -341,10 +338,12 @@ export default async function ReviewerQueuePage({
                 reviewerId={reviewer.id}
                 nextHref={nextHref}
                 idempotencyKey={crypto.randomUUID()}
+                serverNowMs={detailResult.serverNowMs}
               />
             ) : (
               <EmptyState
                 icon={CheckSquare}
+                illustration="empty-queue"
                 title="Pilih pengajuan untuk diperiksa"
                 description="Klik salah satu entri di daftar antrean untuk melihat detail bukti dan membuat keputusan."
               />
@@ -354,8 +353,13 @@ export default async function ReviewerQueuePage({
       ) : (
         <EmptyState
           icon={ClipboardCheck}
-          title="Antrean Kosong"
-          description="Tidak ada pengajuan yang cocok dengan tab status dan filter wilayah Anda."
+          illustration={hasActiveFilters ? 'empty-filter' : 'empty-queue'}
+          title={hasActiveFilters ? 'Antrean Tidak Ditemukan' : 'Semua Klaim Telah Terverifikasi'}
+          description={
+            hasActiveFilters
+              ? 'Tidak ada pengajuan yang cocok dengan filter pencarian Anda.'
+              : 'Belum ada klaim tertunda pada tab status dan wilayah kerja ini.'
+          }
           action={
             hasActiveFilters ? (
               <Link href="/reviewer/queue" className={buttonVariants({ variant: 'outline' })}>

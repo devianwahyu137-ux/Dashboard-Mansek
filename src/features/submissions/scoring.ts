@@ -60,10 +60,7 @@ export function getActivityFormFieldMeta(options: {
   const unitHint = String(config.unit ?? '').toLowerCase();
 
   const needsMetricInput =
-    ruleType === 'points_per_quantity' ||
-    ruleType === 'threshold' ||
-    ruleType === 'milestone' ||
-    ruleType === 'authorized_bonus';
+    ruleType === 'points_per_quantity' || ruleType === 'threshold' || ruleType === 'milestone';
 
   const isRatingMetric = categoryCode === 'RATING_RACING' || unitHint.includes('rating');
 
@@ -137,10 +134,7 @@ export function computeEstimatedPoints(
 
   const ruleType = rule.rule_type ?? 'fixed';
   const needsMetric =
-    ruleType === 'points_per_quantity' ||
-    ruleType === 'threshold' ||
-    ruleType === 'milestone' ||
-    ruleType === 'authorized_bonus';
+    ruleType === 'points_per_quantity' || ruleType === 'threshold' || ruleType === 'milestone';
 
   const hasValidMetric =
     typeof declaredMetricValue === 'number' &&

@@ -1,13 +1,14 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff, Lock, Shield } from 'lucide-react';
+import { Eye, EyeOff, Lock, Shield } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { StateBanner } from '@/components/ui/state-banner';
 import { signInWithPasswordAction } from '@/features/auth/actions';
 import { type LoginInput, loginSchema } from '@/features/auth/schemas';
 
@@ -58,7 +59,9 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             A3
           </div>
           <div>
-            <CardTitle className="text-lg">Masuk ke AREA 3</CardTitle>
+            <h2 className="text-lg leading-snug font-semibold tracking-[-0.01em] text-foreground">
+              Masuk ke AREA 3
+            </h2>
             <CardDescription>Performance &amp; Rewards Hub</CardDescription>
           </div>
         </div>
@@ -66,15 +69,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
 
       <CardContent className="pt-6">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {serverError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive-surface p-3 text-sm text-destructive"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{serverError}</span>
-            </div>
-          ) : null}
+          {serverError ? <StateBanner tone="error" description={serverError} /> : null}
 
           <div className="space-y-1.5">
             <Label htmlFor="email">Email Korporat / Terdaftar</Label>
@@ -84,10 +79,11 @@ export function LoginForm({ nextPath }: LoginFormProps) {
               autoComplete="email"
               placeholder="nama.pengguna@area3-demo.invalid"
               aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
               {...register('email')}
             />
             {errors.email ? (
-              <p className="text-xs text-destructive" role="alert">
+              <p id="login-email-error" className="text-xs text-destructive" role="alert">
                 {errors.email.message}
               </p>
             ) : null}
@@ -103,26 +99,28 @@ export function LoginForm({ nextPath }: LoginFormProps) {
                 className="pr-11"
                 placeholder="Masukkan kata sandi akun Anda"
                 aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
                 {...register('password')}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-lg cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             {errors.password ? (
-              <p className="text-xs text-destructive" role="alert">
+              <p id="login-password-error" className="text-xs text-destructive" role="alert">
                 {errors.password.message}
               </p>
             ) : null}
           </div>
 
           <Button type="submit" size="lg" className="w-full" disabled={isPending}>
-            <Lock className="h-4 w-4" />
+            <Lock className="h-4 w-4" aria-hidden="true" />
             <span>{isPending ? 'Memverifikasi Sesi...' : 'Masuk ke Portal'}</span>
           </Button>
 

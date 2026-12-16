@@ -90,12 +90,11 @@ export function CreateRewardForm({ campaigns }: { campaigns: CampaignRow[] }) {
       {!advancedOpen ? (
         <input type="hidden" name="maxRankRequired" value={maxRankRequired} />
       ) : null}
-      {!advancedOpen ? (
-        <input type="hidden" name="requiresFinalizedCampaign" value={String(requiresFinalized)} />
-      ) : null}
-      {advancedOpen ? (
-        <input type="hidden" name="requiresFinalizedCampaign" value={String(requiresFinalized)} />
-      ) : null}
+      <input
+        type="hidden"
+        name="requiresFinalizedCampaign"
+        value={String(requiresFinalized || Boolean(maxRankRequired))}
+      />
 
       <div className="space-y-1.5">
         <Label htmlFor="rew-title">Judul Program Reward</Label>
@@ -217,10 +216,14 @@ export function CreateRewardForm({ campaigns }: { campaigns: CampaignRow[] }) {
               <input
                 type="checkbox"
                 checked={requiresFinalized || Boolean(maxRankRequired)}
+                disabled={Boolean(maxRankRequired)}
                 onChange={(e) => setRequiresFinalized(e.target.checked)}
-                className="h-4 w-4 rounded border-input"
+                className="h-4 w-4 rounded border-input disabled:opacity-60"
               />
-              <span>Wajibkan kompetisi berstatus Difinalisasi sebelum reward dapat ditetapkan</span>
+              <span>
+                Wajibkan kompetisi berstatus Final sebelum reward dapat ditetapkan
+                {maxRankRequired ? ' (otomatis aktif karena syarat Top N)' : ''}
+              </span>
             </label>
           </div>
         ) : null}
@@ -285,18 +288,26 @@ export function RewardAssignmentForm({
   );
   const [participantId, setParticipantId] = useState('');
 
+  const balanceMap = new Map<string, number>();
+  for (const row of balances) {
+    const key = `${row.user_id}:${row.campaign_id}`;
+    balanceMap.set(key, (balanceMap.get(key) ?? 0) + Number(row.total_points ?? 0));
+  }
+  const snapshotRankMap = new Map<string, number>();
+  for (const row of snapshots) {
+    const key = `${row.user_id}:${row.campaign_id}`;
+    if (!snapshotRankMap.has(key)) {
+      snapshotRankMap.set(key, row.rank_position);
+    }
+  }
+
   const selectedCampaign = campaigns.find((c) => c.id === campaignId);
   const verifiedPoints =
-    participantId && campaignId
-      ? balances
-          .filter((b) => b.user_id === participantId && b.campaign_id === campaignId)
-          .reduce((sum, b) => sum + Number(b.total_points ?? 0), 0)
-      : 0;
+    participantId && campaignId ? (balanceMap.get(`${participantId}:${campaignId}`) ?? 0) : 0;
 
   const finalRank =
     participantId && campaignId
-      ? (snapshots.find((s) => s.campaign_id === campaignId && s.user_id === participantId)
-          ?.rank_position ?? null)
+      ? (snapshotRankMap.get(`${participantId}:${campaignId}`) ?? null)
       : null;
 
   const usedQuota = selectedReward
@@ -409,11 +420,17 @@ export function RewardAssignmentForm({
             required
           >
             <option value="">Pilih peserta aktif</option>
-            {profiles.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.full_name} ({item.employee_code})
-              </option>
-            ))}
+            {profiles.map((item) => {
+              const pts = campaignId ? (balanceMap.get(`${item.id}:${campaignId}`) ?? 0) : 0;
+              const rank = campaignId ? snapshotRankMap.get(`${item.id}:${campaignId}`) : undefined;
+              return (
+                <option key={item.id} value={item.id}>
+                  {item.full_name} ({item.employee_code}
+                  {campaignId ? ` · ${pts} poin` : ''}
+                  {rank ? ` · #${rank}` : ''})
+                </option>
+              );
+            })}
           </Select>
         </div>
       </div>

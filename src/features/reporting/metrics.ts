@@ -40,10 +40,17 @@ export function resolveEligibleCampaignPairs(options: {
     });
   }
 
+  const activeProfileIds = new Set(
+    options.employeeProfiles
+      .filter((profile) => profile.status === 'active')
+      .map((profile) => profile.id),
+  );
+
   for (const campaign of targetCampaigns) {
     if (campaign.eligibility_mode === 'enrolled_only') {
       for (const row of options.participants) {
         if (row.campaign_id !== campaign.id || row.eligibility_status !== 'eligible') continue;
+        if (!activeProfileIds.has(row.user_id)) continue;
         if (options.regionFilterId && row.region_id !== options.regionFilterId) continue;
         if (campaign.target_region_id && row.region_id !== campaign.target_region_id) continue;
         pairMap.set(`${campaign.id}:${row.user_id}`, {
@@ -73,6 +80,8 @@ export function resolveEligibleCampaignPairs(options: {
 
     for (const row of options.participants) {
       if (row.campaign_id !== campaign.id || row.eligibility_status !== 'eligible') continue;
+      if (!activeProfileIds.has(row.user_id)) continue;
+      if (campaign.target_region_id && row.region_id !== campaign.target_region_id) continue;
       if (options.regionFilterId && row.region_id !== options.regionFilterId) continue;
       const key = `${campaign.id}:${row.user_id}`;
       if (!pairMap.has(key)) {

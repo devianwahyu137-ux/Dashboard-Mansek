@@ -76,6 +76,13 @@ export async function getAdminCampaigns() {
         .limit(500),
     ]);
 
+  const hasError = Boolean(
+    campaignsRes.error ||
+    categoriesRes.error ||
+    activitiesRes.error ||
+    rulesRes.error ||
+    enrollmentsRes.error,
+  );
   return {
     data: (campaignsRes.data ?? []) as CampaignAdminRow[],
     categories: categoriesRes.data ?? [],
@@ -83,13 +90,7 @@ export async function getAdminCampaigns() {
     pointRules: rulesRes.data ?? [],
     profiles: profilesRes.data ?? [],
     enrollments: enrollmentsRes.data ?? [],
-    error:
-      campaignsRes.error?.message ??
-      categoriesRes.error?.message ??
-      activitiesRes.error?.message ??
-      rulesRes.error?.message ??
-      enrollmentsRes.error?.message ??
-      null,
+    error: hasError ? 'Konfigurasi kompetisi belum dapat dimuat lengkap.' : null,
   };
 }
 
@@ -252,13 +253,14 @@ export async function getAdminMetrics() {
     activeRewards: rewards.count ?? 0,
     pendingRewardFulfillments: (rewardAwards.data ?? []).length,
     error:
-      campaigns.error?.message ??
-      submissions.error?.message ??
-      ledger.error?.message ??
-      participants.error?.message ??
-      rewards.error?.message ??
-      audit.error?.message ??
-      null,
+      campaigns.error ||
+      submissions.error ||
+      ledger.error ||
+      participants.error ||
+      rewards.error ||
+      audit.error
+        ? 'Ringkasan admin belum dapat dimuat lengkap.'
+        : null,
   };
 }
 
@@ -359,7 +361,25 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
       .order('display_order'),
   ]);
 
-  const rawRows = queueRes.data ?? [];
+  const isAdmin = roleCodes.includes('ADMIN');
+  const reviewerScopes = user.roles.filter((r) => r.roleCode === 'REVIEWER');
+  const allowedRegionIds =
+    !isAdmin && !reviewerScopes.some((s) => s.regionId === null)
+      ? Array.from(
+          new Set(reviewerScopes.map((s) => s.regionId).filter((id): id is string => Boolean(id))),
+        )
+      : null;
+
+  const matchesScope = (rowRegionId: string | null, rowTeamId: string | null): boolean => {
+    if (isAdmin) return true;
+    return reviewerScopes.some(
+      (scope) =>
+        (scope.regionId === null || scope.regionId === rowRegionId) &&
+        (scope.teamId === null || scope.teamId === rowTeamId),
+    );
+  };
+
+  const rawRows = (queueRes.data ?? []).filter((row) => matchesScope(row.region_id, row.team_id));
   const filteredRows = searchQuery
     ? rawRows.filter((row) => {
         const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
@@ -370,6 +390,10 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
         );
       })
     : rawRows;
+
+  const scopedRegions = allowedRegionIds
+    ? (regionsRes.data ?? []).filter((reg) => allowedRegionIds.includes(reg.id))
+    : (regionsRes.data ?? []);
 
   const counts = {
     pending: pendingCountRes.count ?? 0,
@@ -385,12 +409,12 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
   return {
     data: pagedRows,
     campaigns: campaignsRes.data ?? [],
-    regions: regionsRes.data ?? [],
+    regions: scopedRegions,
     categories: categoriesRes.data ?? [],
     counts,
     page: safePage,
     totalPages,
-    error: queueRes.error?.message ?? null,
+    error: queueRes.error ? 'Antrean pengajuan belum dapat dimuat.' : null,
   };
 }
 
@@ -412,9 +436,23 @@ export async function getSubmissionReviewDetail(id: string) {
     )
     .eq('id', id)
     .maybeSingle();
+
+  if (data && !roleCodes.includes('ADMIN')) {
+    const reviewerScopes = user.roles.filter((r) => r.roleCode === 'REVIEWER');
+    const inReviewerScope = reviewerScopes.some(
+      (scope) =>
+        (scope.regionId === null || scope.regionId === data.region_id) &&
+        (scope.teamId === null || scope.teamId === data.team_id),
+    );
+    if (!inReviewerScope) {
+      return { data: null, error: null, serverNowMs: Date.now() };
+    }
+  }
+
   return {
     data,
     error: error ? 'Detail pengajuan belum dapat dimuat.' : null,
+    serverNowMs: Date.now(),
   };
 }
 
@@ -528,7 +566,7 @@ export async function getParticipantManagementRows(arg?: string | ParticipantFil
     totalCount,
     page: safePage,
     totalPages,
-    error: profilesRes.error?.message ?? null,
+    error: profilesRes.error ? 'Daftar peserta belum dapat dimuat.' : null,
   };
 }
 
@@ -657,10 +695,23 @@ export async function getRewardManagementRows() {
     supabase.from('v_user_point_balances').select('user_id,campaign_id,total_points'),
     supabase
       .from('leaderboard_snapshots')
-      .select('campaign_id,user_id,rank_position,total_points')
+      .select('campaign_id,user_id,rank_position,total_points,snapshot_key')
       .eq('scope_type', 'master_overall')
-      .order('snapshot_at', { ascending: false }),
+      .order('snapshot_at', { ascending: false })
+      .order('created_at', { ascending: false }),
   ]);
+
+  // Keep only the latest snapshot_key per campaign so interim snapshots do not mask latest rank
+  const latestKeyByCampaign = new Map<string, string>();
+  const latestSnapshots = (snapshots.data ?? []).filter((row) => {
+    const key = (row as { snapshot_key?: string }).snapshot_key ?? '';
+    const existingKey = latestKeyByCampaign.get(row.campaign_id);
+    if (!existingKey) {
+      latestKeyByCampaign.set(row.campaign_id, key);
+      return true;
+    }
+    return existingKey === key;
+  });
 
   return {
     rewards: rewards.data ?? [],
@@ -668,12 +719,15 @@ export async function getRewardManagementRows() {
     profiles: profiles.data ?? [],
     awards: awards.data ?? [],
     balances: balances.data ?? [],
-    snapshots: snapshots.data ?? [],
+    snapshots: latestSnapshots,
     error:
-      rewards.error?.message ??
-      campaigns.error?.message ??
-      profiles.error?.message ??
-      awards.error?.message ??
-      null,
+      rewards.error ||
+      campaigns.error ||
+      profiles.error ||
+      awards.error ||
+      balances.error ||
+      snapshots.error
+        ? 'Data program reward belum dapat dimuat.'
+        : null,
   };
 }

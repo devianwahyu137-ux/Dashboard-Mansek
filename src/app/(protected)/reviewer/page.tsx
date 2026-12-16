@@ -1,7 +1,6 @@
 import { CheckSquare, Clock3, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
@@ -15,6 +14,7 @@ import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getReviewerQueue } from '@/features/governance/server';
 import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
+import { formatPoints, unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +63,7 @@ export default async function ReviewerWorkspacePage() {
           detail="Klaim baru siap ditinjau"
           icon={Clock3}
           accent="navy"
+          href="/reviewer/queue"
         />
         <MetricCard
           label="Menunggu Revisi Peserta"
@@ -70,6 +71,7 @@ export default async function ReviewerWorkspacePage() {
           detail="Telah dikembalikan untuk perbaikan"
           icon={RotateCcw}
           accent="gold"
+          href="/reviewer/queue?status=revision"
         />
         <MetricCard
           label="Total Selesai Ditinjau"
@@ -77,6 +79,7 @@ export default async function ReviewerWorkspacePage() {
           detail="Disetujui atau ditolak dalam cakupan"
           icon={CheckSquare}
           accent="success"
+          href="/reviewer/queue?status=completed"
         />
       </section>
 
@@ -87,32 +90,25 @@ export default async function ReviewerWorkspacePage() {
           action={
             <Link
               href="/reviewer/queue"
-              className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+              className="inline-flex min-h-10 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
             >
-              Kelola seluruh antrean ({queue.counts.pending})
+              Kelola seluruh antrean →
             </Link>
           }
         />
 
         <Card className="overflow-hidden">
-          <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
+          <CardHeader className="border-b border-border/80 py-4">
             <CardTitle>Daftar Prioritas (Terlama Lebih Dulu)</CardTitle>
-            {queue.counts.pending > 0 ? (
-              <Badge variant="gold">{queue.counts.pending} menunggu</Badge>
-            ) : null}
           </CardHeader>
           <CardContent className="p-0">
             {queue.data.length ? (
               <div className="divide-y divide-border/80">
                 {queue.data.map((row) => {
-                  const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-                  const region = Array.isArray(row.regions) ? row.regions[0] : row.regions;
-                  const act = Array.isArray(row.activities) ? row.activities[0] : row.activities;
-                  const cat = act
-                    ? Array.isArray(act.categories)
-                      ? act.categories[0]
-                      : act.categories
-                    : null;
+                  const profile = unwrapRelation(row.profiles);
+                  const region = unwrapRelation(row.regions);
+                  const act = unwrapRelation(row.activities);
+                  const cat = act ? unwrapRelation(act.categories) : undefined;
                   return (
                     <Link
                       key={row.id}
@@ -127,14 +123,14 @@ export default async function ReviewerWorkspacePage() {
                           {profile?.full_name ?? 'Peserta'} · {region?.name ?? 'Wilayah'}
                           {cat?.name ? ` · ${cat.name}` : ''}
                           {row.submitted_at
-                            ? ` · Dikirim ${formatJakartaDateTime(row.submitted_at)}`
+                            ? ` · Dikirim ${formatJakartaDateTime(row.submitted_at, user.preferredLocale)}`
                             : ''}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
                         <StatusBadge status={row.status} />
                         <span className="text-xs font-semibold tabular-nums text-foreground">
-                          Estimasi {row.claimed_points} poin
+                          Estimasi {formatPoints(row.claimed_points)} poin
                         </span>
                       </div>
                     </Link>
@@ -145,6 +141,7 @@ export default async function ReviewerWorkspacePage() {
               <div className="p-6">
                 <EmptyState
                   icon={CheckSquare}
+                  illustration="empty-queue"
                   title="Tidak ada pengajuan menunggu"
                   description="Seluruh pengajuan pada wilayah kerja Anda telah selesai ditinjau."
                   action={

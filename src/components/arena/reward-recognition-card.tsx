@@ -3,12 +3,14 @@ import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatPoints } from '@/lib/utils';
 
 interface RewardRecognitionCardProps {
   awardsCount: number;
   availableRewardsCount: number;
   nextRewardTitle?: string;
   pointsNeeded?: number;
+  targetMet?: boolean;
 }
 
 export function RewardRecognitionCard({
@@ -16,7 +18,15 @@ export function RewardRecognitionCard({
   availableRewardsCount,
   nextRewardTitle,
   pointsNeeded,
+  targetMet = false,
 }: RewardRecognitionCardProps) {
+  let summaryHint = 'Penilaian berdasarkan peringkat final & kriteria aktif';
+  if (typeof pointsNeeded === 'number' && pointsNeeded > 0 && nextRewardTitle) {
+    summaryHint = `${formatPoints(pointsNeeded)} poin lagi menuju target ${nextRewardTitle}`;
+  } else if (targetMet) {
+    summaryHint = 'Target poin terpenuhi · penetapan resmi menunggu evaluasi admin';
+  }
+
   return (
     <Card>
       <CardHeader className="flex-row items-start justify-between gap-2 pb-3">
@@ -31,7 +41,7 @@ export function RewardRecognitionCard({
         </div>
         <Link
           href="/employee/rewards"
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+          className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-primary hover:underline dark:text-brand-gold"
         >
           <span>Semua</span>
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -39,28 +49,27 @@ export function RewardRecognitionCard({
       </CardHeader>
 
       <CardContent className="space-y-3">
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-elevated/70 px-3.5 py-3">
-          <div>
+        <div className="space-y-1.5 rounded-lg border border-border bg-elevated/70 px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-foreground">
               {awardsCount > 0
                 ? `${awardsCount} Penghargaan Tercatat`
                 : `${availableRewardsCount} Program Reward Aktif`}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {nextRewardTitle && typeof pointsNeeded === 'number' && pointsNeeded > 0
-                ? `${pointsNeeded} poin lagi menuju ${nextRewardTitle}`
-                : 'Penilaian berdasarkan peringkat final & kriteria aktif'}
-            </p>
+            <Badge
+              variant={awardsCount > 0 ? 'success' : targetMet ? 'navy' : 'gold'}
+              className="shrink-0 gap-1"
+            >
+              <Award className="h-3 w-3" aria-hidden="true" />
+              <span>{awardsCount > 0 ? 'Tercatat' : targetMet ? 'Memenuhi Syarat' : 'Aktif'}</span>
+            </Badge>
           </div>
-          <Badge variant={awardsCount > 0 ? 'success' : 'gold'} className="shrink-0 gap-1">
-            <Award className="h-3 w-3" aria-hidden="true" />
-            <span>{awardsCount > 0 ? 'Tercatat' : 'Aktif'}</span>
-          </Badge>
+          <p className="text-xs leading-relaxed text-muted-foreground">{summaryHint}</p>
         </div>
 
         <p className="text-xs leading-5 text-muted-foreground">
-          Reward berupa apresiasi internal perusahaan sesuai kebijakan resmi, bukan sistem dompet
-          atau penukaran uang tunai.
+          Reward berupa apresiasi internal perusahaan sesuai kebijakan resmi, bukan dompet atau
+          penukaran uang tunai.
         </p>
       </CardContent>
     </Card>

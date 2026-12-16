@@ -1,18 +1,22 @@
 'use client';
 
-import { CalendarClock, Info, ShieldCheck, Sparkles } from 'lucide-react';
+import { CalendarClock, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Label, Select, Textarea } from '@/components/ui/input';
 import { StateBanner } from '@/components/ui/state-banner';
 import type { ActivityOption, CampaignRow } from '@/features/employee/server';
 import { createSubmissionAction, type SubmissionActionState } from '@/features/submissions/actions';
+import { SubmissionPointPreview } from '@/features/submissions/components/submission-point-preview';
 import { computeEstimatedPoints, getActivityFormFieldMeta } from '@/features/submissions/scoring';
-import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
-import { cn } from '@/lib/utils';
+import {
+  formatJakartaDateOnly,
+  formatJakartaDateTime,
+  toJakartaDateInputValue,
+} from '@/lib/time/jakarta';
+import { cn, unwrapRelation } from '@/lib/utils';
 
 interface SubmissionFormProps {
   campaigns: CampaignRow[];
@@ -21,17 +25,23 @@ interface SubmissionFormProps {
   initialCategoryId?: string;
   initialIdempotencyKey: string;
   defaultOccurredAt?: string;
-}
-
-function getCategoryFromActivity(activity: ActivityOption | undefined) {
-  if (!activity) return null;
-  return Array.isArray(activity.categories) ? activity.categories[0] : activity.categories;
+  preferredLocale?: 'id-ID' | 'en-US';
 }
 
 function getAutoTitleForActivity(activity: ActivityOption | undefined, dateStr: string): string {
   if (!activity) return '';
   const suffix = dateStr ? ` (${dateStr})` : '';
   return `${activity.name.replace(/\s*\(Demo\)$/i, '')}${suffix}`.slice(0, 160);
+}
+
+function clampDateToCampaign(dateStr: string, campaign?: CampaignRow): string {
+  if (!campaign) return dateStr;
+  const minDate = toJakartaDateInputValue(campaign.starts_at);
+  const maxDate = toJakartaDateInputValue(campaign.ends_at);
+  if (!dateStr) return maxDate;
+  if (dateStr < minDate) return minDate;
+  if (dateStr > maxDate) return maxDate;
+  return dateStr;
 }
 
 export function SubmissionForm({
@@ -41,14 +51,16 @@ export function SubmissionForm({
   initialCategoryId,
   initialIdempotencyKey,
   defaultOccurredAt = '',
+  preferredLocale = 'id-ID',
 }: SubmissionFormProps) {
   const [state, formAction, pending] = useActionState<SubmissionActionState, FormData>(
     createSubmissionAction,
     { ok: true },
   );
 
-  const defaultCampaignId =
-    campaigns.find((c) => c.id === initialCampaignId)?.id ?? campaigns[0]?.id ?? '';
+  const defaultCampaign = campaigns.find((c) => c.id === initialCampaignId) ?? campaigns[0];
+  const defaultCampaignId = defaultCampaign?.id ?? '';
+  const initialDate = clampDateToCampaign(defaultOccurredAt, defaultCampaign);
 
   const initialActivities = activities.filter((item) => item.campaign_id === defaultCampaignId);
   const defaultActivity =
@@ -56,7 +68,7 @@ export function SubmissionForm({
       ? initialActivities.find((item) => item.category_id === initialCategoryId)
       : undefined) ?? initialActivities[0];
   const initialRule = defaultActivity?.point_rules?.[0];
-  const initialCategory = getCategoryFromActivity(defaultActivity);
+  const initialCategory = unwrapRelation(defaultActivity?.categories);
   const initialMeta = getActivityFormFieldMeta({
     categoryCode: initialCategory?.code,
     categoryName: initialCategory?.name,
@@ -70,20 +82,33 @@ export function SubmissionForm({
   );
   const [activityId, setActivityId] = useState(defaultActivity?.id ?? '');
   const [title, setTitle] = useState(() =>
-    initialMeta.canAutoTitle ? getAutoTitleForActivity(defaultActivity, defaultOccurredAt) : '',
+    initialMeta.canAutoTitle ? getAutoTitleForActivity(defaultActivity, initialDate) : '',
   );
   const [titleCustomized, setTitleCustomized] = useState(false);
-  const [occurredAt, setOccurredAt] = useState(defaultOccurredAt);
+  const [occurredAt, setOccurredAt] = useState(initialDate);
   const [declaredMetricValue, setDeclaredMetricValue] = useState('');
   const [description, setDescription] = useState('');
   const [evidenceReference, setEvidenceReference] = useState('');
 
   const selectedCampaign = campaigns.find((c) => c.id === campaignId);
+  const todayWib = toJakartaDateInputValue(new Date());
+  const minDate = selectedCampaign
+    ? toJakartaDateInputValue(selectedCampaign.starts_at)
+    : undefined;
+  const campaignEndDate = selectedCampaign
+    ? toJakartaDateInputValue(selectedCampaign.ends_at)
+    : undefined;
+  const maxDate =
+    campaignEndDate && todayWib
+      ? campaignEndDate < todayWib
+        ? campaignEndDate
+        : todayWib
+      : campaignEndDate || todayWib || undefined;
   const campaignActivities = activities.filter((item) => item.campaign_id === campaignId);
 
   const categoryChoices = Array.from(
     campaignActivities.reduce((map, act) => {
-      const cat = getCategoryFromActivity(act);
+      const cat = unwrapRelation(act.categories);
       if (cat && !map.has(cat.id)) {
         map.set(cat.id, { id: cat.id, name: cat.name, code: cat.code });
       }
@@ -97,7 +122,7 @@ export function SubmissionForm({
   const selectedActivity =
     activitiesInCategory.find((item) => item.id === activityId) ??
     campaignActivities.find((item) => item.id === activityId);
-  const selectedCategory = getCategoryFromActivity(selectedActivity);
+  const selectedCategory = unwrapRelation(selectedActivity?.categories);
   const selectedRule = selectedActivity?.point_rules?.[0];
 
   const fieldMeta = getActivityFormFieldMeta({
@@ -112,7 +137,7 @@ export function SubmissionForm({
     if (nextActivity) {
       setCategoryId(nextActivity.category_id);
     }
-    const nextCat = getCategoryFromActivity(nextActivity);
+    const nextCat = unwrapRelation(nextActivity?.categories);
     const nextRule = nextActivity?.point_rules?.[0];
     const nextMeta = getActivityFormFieldMeta({
       categoryCode: nextCat?.code,
@@ -144,13 +169,17 @@ export function SubmissionForm({
     fieldMeta.needsMetricInput ? numericMetric : null,
   );
 
-  const canSubmit =
-    !pending &&
-    Boolean(campaignId) &&
-    Boolean(activityId) &&
-    Boolean(selectedRule?.id) &&
-    !preview.exceedsMaxQuantity &&
-    !preview.insufficientMetric;
+  const blockingReason = !selectedRule?.id
+    ? 'Pilih aktivitas dengan aturan poin aktif.'
+    : preview.exceedsMaxQuantity
+      ? `Nilai melebihi batas klaim (${selectedRule.max_claim_quantity}).`
+      : preview.insufficientMetric
+        ? 'Lengkapi kolom metrik di atas terlebih dahulu.'
+        : preview.points <= 0
+          ? 'Estimasi poin minimal > 0 untuk dapat diajukan.'
+          : null;
+
+  const canSubmit = !pending && Boolean(campaignId) && Boolean(activityId) && !blockingReason;
 
   return (
     <form action={formAction} className="space-y-6" aria-describedby="submission-guidance">
@@ -162,7 +191,6 @@ export function SubmissionForm({
 
       {state.error ? <StateBanner tone="error" description={state.error} /> : null}
 
-      {/* Preselected Single Campaign Summary OR Selector when Multiple */}
       {campaigns.length === 1 && selectedCampaign ? (
         <div className="flex flex-col gap-2 rounded-xl border border-border bg-elevated/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <input type="hidden" name="campaignId" value={selectedCampaign.id} />
@@ -176,21 +204,27 @@ export function SubmissionForm({
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
             <CalendarClock className="h-3.5 w-3.5 text-brand-gold" aria-hidden="true" />
-            <span>Batas: {formatJakartaDateTime(selectedCampaign.submission_deadline_at)}</span>
+            <span>
+              Batas:{' '}
+              {formatJakartaDateTime(selectedCampaign.submission_deadline_at, preferredLocale)}
+            </span>
           </span>
         </div>
       ) : (
         <div className="space-y-1.5">
-          <Label htmlFor="campaignId">1. Kompetisi Aktif</Label>
+          <Label htmlFor="campaignId">Kompetisi Aktif</Label>
           <Select
             id="campaignId"
             name="campaignId"
             value={campaignId}
             onChange={(event) => {
               const nextCampaignId = event.target.value;
+              const nextCampaign = campaigns.find((c) => c.id === nextCampaignId);
+              const clampedDate = clampDateToCampaign(occurredAt, nextCampaign);
               setCampaignId(nextCampaignId);
+              setOccurredAt(clampedDate);
               const firstActivity = activities.find((item) => item.campaign_id === nextCampaignId);
-              applyActivitySelection(firstActivity);
+              applyActivitySelection(firstActivity, clampedDate);
             }}
             required
           >
@@ -205,23 +239,33 @@ export function SubmissionForm({
           </Select>
           {selectedCampaign ? (
             <p className="text-xs text-muted-foreground">
-              Batas pengajuan: {formatJakartaDateTime(selectedCampaign.submission_deadline_at)}
+              Batas pengajuan:{' '}
+              {formatJakartaDateTime(selectedCampaign.submission_deadline_at, preferredLocale)}
             </p>
           ) : null}
         </div>
       )}
 
-      {/* Fast Category Selection Pills */}
       {categoryChoices.length > 0 ? (
         <div className="space-y-2">
-          <Label>Kategori Pencapaian</Label>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih kategori pencapaian">
+          <span
+            id="category-selector-label"
+            className="block text-[13px] font-medium leading-5 text-foreground"
+          >
+            Kategori Pencapaian
+          </span>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-labelledby="category-selector-label"
+          >
             {categoryChoices.map((cat) => {
               const active = cat.id === (selectedActivity?.category_id ?? categoryId);
               return (
                 <button
                   key={cat.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     const firstInCat = campaignActivities.find(
                       (item) => item.category_id === cat.id,
@@ -230,7 +274,7 @@ export function SubmissionForm({
                     applyActivitySelection(firstInCat);
                   }}
                   className={cn(
-                    'min-h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors cursor-pointer',
+                    'min-h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors cursor-pointer md:min-h-10',
                     active
                       ? 'border-primary/30 bg-primary text-primary-foreground'
                       : 'border-border bg-card text-foreground hover:bg-muted/70',
@@ -242,14 +286,16 @@ export function SubmissionForm({
             })}
           </div>
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary dark:text-brand-gold" />
+            <Info
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary dark:text-brand-gold"
+              aria-hidden="true"
+            />
             <span>{fieldMeta.categoryHelper}</span>
           </p>
         </div>
       ) : null}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        {/* Activity Dropdown */}
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="activityId">Aktivitas Pencapaian</Label>
           <Select
@@ -276,7 +322,6 @@ export function SubmissionForm({
           ) : null}
         </div>
 
-        {/* Title (Auto-populated when simple fixed rule, fully customizable) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="title">Judul Pencapaian</Label>
@@ -299,13 +344,14 @@ export function SubmissionForm({
           />
         </div>
 
-        {/* Localized WIB Date */}
         <div className="space-y-1.5">
           <Label htmlFor="occurredAt">Tanggal Pencapaian (WIB)</Label>
           <Input
             id="occurredAt"
             name="occurredAt"
             type="date"
+            min={minDate}
+            max={maxDate}
             value={occurredAt}
             onChange={(event) => {
               const nextDate = event.target.value;
@@ -318,12 +364,11 @@ export function SubmissionForm({
           />
           {occurredAt ? (
             <p className="text-xs text-muted-foreground">
-              {formatJakartaDateOnly(`${occurredAt}T12:00:00+07:00`)}
+              {formatJakartaDateOnly(`${occurredAt}T12:00:00+07:00`, preferredLocale)}
             </p>
           ) : null}
         </div>
 
-        {/* Quantity / Rating Field ONLY when relevant rule requires a metric */}
         {fieldMeta.needsMetricInput ? (
           <div className="space-y-1.5">
             <Label htmlFor="declaredMetricValue">{fieldMeta.metricLabel}</Label>
@@ -352,7 +397,6 @@ export function SubmissionForm({
           </div>
         ) : null}
 
-        {/* Evidence Reference */}
         <div className={cn('space-y-1.5', !fieldMeta.needsMetricInput && 'sm:col-span-2')}>
           <Label htmlFor="evidenceReference">
             Referensi Bukti Internal{' '}
@@ -367,15 +411,14 @@ export function SubmissionForm({
             onChange={(event) => setEvidenceReference(event.target.value)}
             maxLength={300}
             required={fieldMeta.evidenceRequired}
-            placeholder="Nomor tiket internal / tautan dokumen non-rahasia"
+            placeholder="Nomor tiket internal / referensi dokumentasi non-rahasia"
           />
           <p className="text-xs text-muted-foreground">
-            Unggah berkas dinonaktifkan sementara hingga kebijakan penyimpanan disahkan. Jangan
-            masukkan data nasabah atau nomor rekening.
+            Isi referensi tiket atau keterangan internal tanpa data pribadi maupun nomor rekening
+            nasabah.
           </p>
         </div>
 
-        {/* Notes / Description */}
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="description">
             Catatan Tambahan{' '}
@@ -395,67 +438,33 @@ export function SubmissionForm({
           />
         </div>
 
-        {/* Live Point Estimation Card */}
-        <div
-          id="submission-guidance"
-          className="rounded-xl border border-brand-gold/40 bg-accent/65 px-5 py-4 sm:col-span-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-accent-foreground">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Estimasi Poin Sementara</span>
-            </p>
-            {selectedRule?.is_placeholder_demo ? (
-              <Badge variant="gold">Aturan Demo Sintetis</Badge>
-            ) : null}
-          </div>
-
-          {!selectedRule ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Pilih aktivitas aktif untuk menghitung estimasi poin.
-            </p>
-          ) : preview.insufficientMetric ? (
-            <div className="mt-2 space-y-1">
-              <p className="text-base font-semibold text-foreground">
-                Estimasi belum dapat dihitung
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Masukkan kuantitas atau nilai pencapaian di atas terlebih dahulu agar estimasi dapat
-                dihitung sesuai aturan aktif.
-              </p>
-            </div>
-          ) : (
-            <p className="mt-1.5 text-[28px] font-semibold tracking-tight text-foreground tabular-nums">
-              {preview.points} poin
-            </p>
-          )}
-
-          {selectedRule ? (
-            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-              <p>
-                Skema aktif:{' '}
-                <span className="font-medium text-foreground">{selectedRule.rule_name}</span>{' '}
-                (Rentang {selectedRule.base_points}–{selectedRule.max_points} poin)
-              </p>
-              <p className="flex items-center gap-1.5 font-medium text-foreground">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
-                <span>Poin akan masuk ke klasemen setelah pengajuan disetujui.</span>
-              </p>
-            </div>
-          ) : null}
-        </div>
+        <SubmissionPointPreview
+          ruleName={selectedRule?.rule_name}
+          basePoints={selectedRule?.base_points}
+          maxPoints={selectedRule?.max_points}
+          isPlaceholderDemo={selectedRule?.is_placeholder_demo}
+          hasRule={Boolean(selectedRule)}
+          insufficientMetric={preview.insufficientMetric}
+          exceedsMaxQuantity={preview.exceedsMaxQuantity}
+          estimatedPoints={preview.points}
+        />
       </div>
 
-      <div className="flex flex-col-reverse gap-3 border-t border-border/80 pt-5 sm:flex-row sm:justify-end">
-        <Link
-          href="/employee/submissions"
-          className={buttonVariants({ variant: 'outline', size: 'lg' })}
-        >
-          Batal
-        </Link>
-        <Button type="submit" size="lg" disabled={!canSubmit}>
-          {pending ? 'Mengirim Pengajuan...' : 'Kirim untuk Review'}
-        </Button>
+      <div className="flex flex-col gap-3 border-t border-border/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-muted-foreground">
+          {blockingReason ?? 'Siap dikirim untuk verifikasi Reviewer.'}
+        </p>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Link
+            href="/employee/submissions"
+            className={buttonVariants({ variant: 'outline', size: 'lg' })}
+          >
+            Batal
+          </Link>
+          <Button type="submit" size="lg" disabled={!canSubmit}>
+            {pending ? 'Mengirim Pengajuan...' : 'Kirim untuk Review'}
+          </Button>
+        </div>
       </div>
     </form>
   );

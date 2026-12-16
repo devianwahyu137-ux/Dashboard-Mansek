@@ -3,7 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useRef, useState } from 'react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -17,7 +17,7 @@ type Decision = 'approved' | 'revision_requested' | 'rejected';
 const NOTE_PRESETS: Array<{ label: string; text: string }> = [
   {
     label: 'Terverifikasi',
-    text: 'Pencapaian dan referensi bukti telah diverifikasi sesuai ketentuan demo.',
+    text: 'Pencapaian dan referensi bukti telah diverifikasi serta memenuhi kriteria aktif.',
   },
   {
     label: 'Lengkapi Referensi',
@@ -41,7 +41,28 @@ export function ReviewControls({
   const router = useRouter();
   const { pushToast } = useToast();
   const [state, action, pending] = useActionState<ReviewActionState, FormData>(
-    processReviewAction,
+    async (prev, formData) => {
+      try {
+        const res = await processReviewAction(prev, formData);
+        if (res.ok && res.message) {
+          const marker = `${res.submissionId ?? submissionId}:${res.message}`;
+          if (notifiedKeyRef.current !== marker) {
+            notifiedKeyRef.current = marker;
+            pushToast({
+              title: 'Keputusan Tersimpan',
+              description: res.message,
+              tone: 'success',
+            });
+          }
+          router.refresh();
+        } else if (!res.ok) {
+          queueMicrotask(() => notesInputRef.current?.focus());
+        }
+        return res;
+      } finally {
+        setPendingDecision(null);
+      }
+    },
     { ok: true },
   );
   const [notes, setNotes] = useState('');
@@ -49,26 +70,13 @@ export function ReviewControls({
   const [pendingDecision, setPendingDecision] = useState<Decision | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const decisionInputRef = useRef<HTMLInputElement>(null);
+  const notesInputRef = useRef<HTMLTextAreaElement>(null);
   const notifiedKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      const marker = `${state.submissionId ?? submissionId}:${state.message}`;
-      if (notifiedKeyRef.current !== marker) {
-        notifiedKeyRef.current = marker;
-        pushToast({
-          title: 'Keputusan Tersimpan',
-          description: state.message,
-          tone: 'success',
-        });
-      }
-      router.refresh();
-    }
-  }, [pushToast, router, state.message, state.ok, state.submissionId, submissionId]);
 
   function requestDecision(decision: Decision) {
     if (notes.trim().length < 3) {
       setClientError('Catatan peninjau wajib diisi minimal 3 karakter sebelum memutuskan.');
+      notesInputRef.current?.focus();
       return;
     }
     setClientError(null);
@@ -78,7 +86,6 @@ export function ReviewControls({
   function confirmDecision() {
     if (!pendingDecision || !decisionInputRef.current) return;
     decisionInputRef.current.value = pendingDecision;
-    setPendingDecision(null);
     formRef.current?.requestSubmit();
   }
 
@@ -149,7 +156,7 @@ export function ReviewControls({
                   setNotes(preset.text);
                   setClientError(null);
                 }}
-                className="inline-flex min-h-8 items-center rounded-md border border-border bg-elevated px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex min-h-9 items-center rounded-md border border-border bg-elevated px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
               >
                 + {preset.label}
               </button>
@@ -157,6 +164,7 @@ export function ReviewControls({
           </div>
 
           <Textarea
+            ref={notesInputRef}
             id={`notes-${submissionId}`}
             name="notes"
             rows={3}
@@ -221,7 +229,9 @@ export function ReviewControls({
           confirmLabel={dialogCopy[pendingDecision].cta}
           destructive={dialogCopy[pendingDecision].destructive}
           pending={pending}
-          onCancel={() => setPendingDecision(null)}
+          onCancel={() => {
+            if (!pending) setPendingDecision(null);
+          }}
           onConfirm={confirmDecision}
         />
       ) : null}

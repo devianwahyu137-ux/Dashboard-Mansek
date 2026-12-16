@@ -30,6 +30,12 @@ const THEME_INIT_SCRIPT = `
     } else {
       document.documentElement.classList.remove('dark');
     }
+    var reduced = window.localStorage.getItem('area3-reduced-motion');
+    if (reduced === 'true') {
+      document.documentElement.dataset.reducedMotion = 'true';
+    } else {
+      delete document.documentElement.dataset.reducedMotion;
+    }
   } catch (e) {}
 })();
 `;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loginSchema } from '@/features/auth/schemas';
-import { isCategorySubmittable } from '@/features/campaigns/contracts';
+import { isCategorySubmittable, isUserEligibleForCampaign } from '@/features/campaigns/contracts';
 import { computeReversalDelta, sumLedgerPoints } from '@/features/ledger/contracts';
 import { reviewDecisionSchema } from '@/features/reviews/contracts';
 import { canTransitionSubmissionStatus } from '@/features/submissions/contracts';
@@ -147,5 +147,43 @@ describe('domain contracts and validation rules', () => {
     });
     expect(rating.isRatingMetric).toBe(true);
     expect(rating.metricLabel).toContain('Rating');
+
+    const bonus = getActivityFormFieldMeta({
+      categoryCode: 'GENERAL_EVENT',
+      categoryName: 'General Event',
+      rule: { base_points: 100, max_points: 200, rule_type: 'authorized_bonus' },
+    });
+    expect(bonus.needsMetricInput).toBe(false);
+    expect(
+      computeEstimatedPoints(
+        { base_points: 100, max_points: 200, rule_type: 'authorized_bonus' },
+        null,
+      ),
+    ).toEqual({ points: 100, exceedsMaxQuantity: false, insufficientMetric: false });
+  });
+
+  it('evaluates regional & explicit exclusion eligibility consistently', () => {
+    expect(
+      isUserEligibleForCampaign({
+        campaign: { id: 'c1', eligibility_mode: 'open_all', target_region_id: 'reg-jabar' },
+        userRegionId: 'reg-jateng',
+        enrolledCampaignIds: [],
+      }),
+    ).toBe(false);
+    expect(
+      isUserEligibleForCampaign({
+        campaign: { id: 'c1', eligibility_mode: 'open_all', target_region_id: null },
+        userRegionId: 'reg-jabar',
+        enrolledCampaignIds: [],
+        excludedCampaignIds: ['c1'],
+      }),
+    ).toBe(false);
+    expect(
+      isUserEligibleForCampaign({
+        campaign: { id: 'c1', eligibility_mode: 'enrolled_only', target_region_id: null },
+        userRegionId: 'reg-jabar',
+        enrolledCampaignIds: ['c1'],
+      }),
+    ).toBe(true);
   });
 });

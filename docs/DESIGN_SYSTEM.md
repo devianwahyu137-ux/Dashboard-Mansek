@@ -1,8 +1,9 @@
 # DESIGN_SYSTEM.md — Corporate Performance Arena
 
-**Updated:** Refinement V2 — Sprint 02 (2026-12-15)  
+**Updated:** V2.1 Finalization — Sprint 02 (2026-12-16)  
 **Product Identity:** AREA 3 — Performance & Rewards Hub (_One Team. One Challenge. One Achievement._)  
-**Branding Compliance:** Geometric `A3` emblem and typography only; zero unauthorized corporate logos or unconfirmed company policies.
+**Branding Compliance:** Geometric `A3` emblem and typography only; zero unauthorized corporate logos or unconfirmed company policies.  
+**Extended V2.1 Documentation:** [DESIGN_SYSTEM_V2.1.md](./finalization-v2.1/DESIGN_SYSTEM_V2.1.md), [VISUAL_DIRECTION.md](./finalization-v2.1/VISUAL_DIRECTION.md), [MOTION_SPECIFICATION.md](./finalization-v2.1/MOTION_SPECIFICATION.md), [VISUAL_ASSET_MANIFEST.md](./finalization-v2.1/VISUAL_ASSET_MANIFEST.md).
 
 ---
 

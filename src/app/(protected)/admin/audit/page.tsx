@@ -48,7 +48,7 @@ export default async function AdminAuditPage({
       if (row.entry_type === 'reversal' || reversedIds.has(row.id)) return false;
       if (row.user_id === result.currentAdminId) return false;
       const camp = Array.isArray(row.campaigns) ? row.campaigns[0] : row.campaigns;
-      return !['finalized', 'archived'].includes(camp?.status ?? '');
+      return ['active', 'closed'].includes(camp?.status ?? '');
     })
     .map((row) => {
       const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;

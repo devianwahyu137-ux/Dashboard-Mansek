@@ -9,6 +9,7 @@ import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getEmployeeSubmission } from '@/features/employee/server';
 import { RevisionForm } from '@/features/submissions/components/revision-form';
 import { toJakartaDateInputValue } from '@/lib/time/jakarta';
+import { unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,9 +55,19 @@ export default async function RevisionPage({ params }: { params: Promise<{ id: s
     : Array.isArray(activityRel.categories)
       ? activityRel.categories[0]
       : activityRel.categories;
-  const ruleRel = Array.isArray(submission.point_rules)
-    ? submission.point_rules[0]
-    : submission.point_rules;
+  const ruleRel = unwrapRelation(submission.point_rules);
+  const campaignRel = unwrapRelation(submission.campaigns);
+  const todayWib = toJakartaDateInputValue(new Date());
+  const minDate = campaignRel?.starts_at
+    ? toJakartaDateInputValue(campaignRel.starts_at)
+    : undefined;
+  const campEnd = campaignRel?.ends_at ? toJakartaDateInputValue(campaignRel.ends_at) : undefined;
+  const maxDate =
+    campEnd && todayWib
+      ? campEnd < todayWib
+        ? campEnd
+        : todayWib
+      : campEnd || todayWib || undefined;
 
   return (
     <ContentContainer variant="form" className="space-y-6">
@@ -97,6 +108,9 @@ export default async function RevisionPage({ params }: { params: Promise<{ id: s
             categoryName={categoryRel?.name}
             requiresAttachment={Boolean(activityRel?.requires_attachment)}
             pointRule={ruleRel ?? null}
+            minDate={minDate}
+            maxDate={maxDate}
+            preferredLocale={user.preferredLocale}
           />
         </CardContent>
       </Card>

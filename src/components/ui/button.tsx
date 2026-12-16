@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 active:scale-[0.99] cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.99] cursor-pointer',
   {
     variants: {
       variant: {
@@ -18,10 +18,10 @@ const buttonVariants = cva(
         destructive: 'bg-destructive text-destructive-foreground hover:opacity-92',
       },
       size: {
-        default: 'min-h-10 h-10 px-4 py-2',
-        sm: 'min-h-9 h-9 px-3 text-xs',
+        default: 'min-h-11 px-4 py-2 md:min-h-10 md:h-10',
+        sm: 'min-h-10 px-3 text-xs md:min-h-9 md:h-9',
         lg: 'min-h-11 h-11 px-5 text-sm',
-        icon: 'h-10 w-10',
+        icon: 'h-11 w-11 md:h-10 md:w-10',
       },
     },
     defaultVariants: {

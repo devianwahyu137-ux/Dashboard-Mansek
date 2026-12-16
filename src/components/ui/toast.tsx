@@ -59,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role={item.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-xl border bg-card p-3.5 text-sm shadow-[var(--surface-shadow-md)]',
+                'arena-enter pointer-events-auto flex items-start gap-3 rounded-xl border bg-card p-3.5 text-sm shadow-[var(--surface-shadow-md)]',
                 item.tone === 'success' && 'border-brand-success/40',
                 item.tone === 'error' && 'border-destructive/40',
                 item.tone === 'info' && 'border-border',
@@ -84,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Tutup notifikasi"
               >
                 <X className="h-3.5 w-3.5" />

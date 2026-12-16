@@ -1,6 +1,7 @@
-import { ArrowRight, CalendarClock, FileText, ShieldAlert } from 'lucide-react';
+import { ArrowRight, CalendarClock, FileText, Info, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegionalAccentMark } from '@/components/arena/illustrations';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import { ReviewControls } from '@/features/reviews/components/review-controls';
 import { computeEstimatedPoints } from '@/features/submissions/scoring';
 import { formatRuleTypeLabel } from '@/lib/presentation/labels';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
+import { formatPoints, unwrapRelation } from '@/lib/utils';
 
 type SubmissionDetailData = NonNullable<
   Awaited<ReturnType<typeof getSubmissionReviewDetail>>['data']
@@ -21,23 +23,20 @@ export function SubmissionDetailPanel({
   reviewerId,
   nextHref,
   idempotencyKey,
+  serverNowMs,
 }: {
   submission: SubmissionDetailData;
   reviewerId: string;
   nextHref?: string | null;
   idempotencyKey: string;
+  serverNowMs?: number;
 }) {
-  const profile = Array.isArray(submission.profiles) ? submission.profiles[0] : submission.profiles;
-  const campaign = Array.isArray(submission.campaigns)
-    ? submission.campaigns[0]
-    : submission.campaigns;
-  const region = Array.isArray(submission.regions) ? submission.regions[0] : submission.regions;
-  const team = Array.isArray(submission.teams) ? submission.teams[0] : submission.teams;
-  const activity = Array.isArray(submission.activities)
-    ? submission.activities[0]
-    : submission.activities;
-  const category =
-    activity && (Array.isArray(activity.categories) ? activity.categories[0] : activity.categories);
+  const profile = unwrapRelation(submission.profiles);
+  const campaign = unwrapRelation(submission.campaigns);
+  const region = unwrapRelation(submission.regions);
+  const team = unwrapRelation(submission.teams);
+  const activity = unwrapRelation(submission.activities);
+  const category = activity ? unwrapRelation(activity.categories) : undefined;
   const rule =
     activity &&
     (Array.isArray(activity.point_rules)
@@ -62,6 +61,12 @@ export function SubmissionDetailPanel({
 
   const isOwnSubmission = submission.user_id === reviewerId;
   const isActionable = submission.status === 'submitted' || submission.status === 'under_review';
+  const isCampaignOpenForReview =
+    !campaign ||
+    ((campaign.status === 'active' || campaign.status === 'closed') &&
+      (!campaign.review_deadline_at ||
+        serverNowMs === undefined ||
+        new Date(campaign.review_deadline_at).getTime() >= serverNowMs));
   const attachments = submission.submission_attachments ?? [];
   const reviewHistory = submission.submission_reviews ?? [];
 
@@ -93,9 +98,12 @@ export function SubmissionDetailPanel({
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {profile?.full_name ?? 'Peserta'}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {region?.name ?? 'Wilayah Area 3'}
-                {team?.name ? ` · ${team.name}` : ''}
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <RegionalAccentMark regionName={region?.name} />
+                <span>
+                  {region?.name ?? 'Wilayah Area 3'}
+                  {team?.name ? ` · ${team.name}` : ''}
+                </span>
               </p>
               {profile?.job_title ? (
                 <p className="mt-0.5 text-[11px] text-muted-foreground">{profile.job_title}</p>
@@ -137,7 +145,7 @@ export function SubmissionDetailPanel({
             <div>
               <p className="text-xs text-muted-foreground">Estimasi Awal Peserta</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-                {submission.claimed_points} poin
+                {formatPoints(submission.claimed_points)} poin
               </p>
             </div>
             <div>
@@ -145,7 +153,7 @@ export function SubmissionDetailPanel({
               <p className="mt-0.5 text-lg font-bold tabular-nums text-success">
                 {calculatedOfficial.insufficientMetric
                   ? 'Perlu kuantitas > 0'
-                  : `${calculatedOfficial.points} poin resmi`}
+                  : `${formatPoints(calculatedOfficial.points)} poin resmi`}
               </p>
             </div>
           </div>
@@ -180,14 +188,17 @@ export function SubmissionDetailPanel({
                 {attachments.map((att) => (
                   <li
                     key={att.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs"
                   >
                     <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
                       <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       <span className="truncate">{att.original_filename}</span>
                     </span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {Math.max(1, Math.round(att.file_size_bytes / 1024))} KB
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground tabular-nums">
+                      <Info className="h-3 w-3" aria-hidden="true" />
+                      <span>
+                        {Math.max(1, Math.round(att.file_size_bytes / 1024))} KB · Metadata saja
+                      </span>
                     </span>
                   </li>
                 ))}
@@ -200,7 +211,7 @@ export function SubmissionDetailPanel({
             <div className="rounded-lg border border-border bg-elevated/80 px-4 py-3 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-foreground">{rule.rule_name}</p>
-                {rule.is_placeholder_demo ? <Badge variant="gold">Aturan Demo</Badge> : null}
+                {rule.is_placeholder_demo ? <Badge variant="gold">Contoh Aturan</Badge> : null}
               </div>
               <p className="text-xs text-muted-foreground">
                 Jenis aturan: {formatRuleTypeLabel(rule.rule_type ?? rule.scoring_mode)} · Rentang{' '}
@@ -223,6 +234,12 @@ export function SubmissionDetailPanel({
               tone="error"
               title="Konflik Kepentingan Diblokir"
               description="Anda tidak dapat meninjau atau menyetujui pengajuan milik Anda sendiri."
+            />
+          ) : isActionable && !isCampaignOpenForReview ? (
+            <StateBanner
+              tone="warning"
+              title="Kompetisi Tidak Membuka Peninjauan"
+              description="Status kompetisi sedang dijeda/ditutup atau batas waktu verifikasi telah berakhir."
             />
           ) : isActionable ? (
             <ReviewControls

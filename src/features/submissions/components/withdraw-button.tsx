@@ -13,7 +13,13 @@ export function WithdrawButton({ submissionId }: { submissionId: string }) {
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState<SubmissionActionState, FormData>(
-    withdrawSubmissionAction,
+    async (prev, formData) => {
+      try {
+        return await withdrawSubmissionAction(prev, formData);
+      } finally {
+        setOpen(false);
+      }
+    },
     { ok: true },
   );
 
@@ -43,9 +49,10 @@ export function WithdrawButton({ submissionId }: { submissionId: string }) {
         confirmLabel="Ya, Batalkan Pengajuan"
         destructive
         pending={pending}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          if (!pending) setOpen(false);
+        }}
         onConfirm={() => {
-          setOpen(false);
           formRef.current?.requestSubmit();
         }}
       />

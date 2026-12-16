@@ -1,7 +1,7 @@
 import { Award, Plus } from 'lucide-react';
 import Link from 'next/link';
 
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ContentContainer } from '@/components/ui/content-container';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Label, Select } from '@/components/ui/input';
@@ -161,38 +161,58 @@ export default async function SubmissionsPage({
           })}
         </div>
 
-        <form action="/employee/submissions" className="flex items-end gap-2">
+        <form
+          key={`${activeGroup}:${detailStatus ?? ''}`}
+          action="/employee/submissions"
+          className="flex items-end gap-2"
+        >
           <div className="w-48 space-y-1">
             <Label htmlFor="detail" className="text-xs text-muted-foreground">
               Filter Rinci (Opsional)
             </Label>
             <Select id="detail" name="detail" defaultValue={detailStatus ?? ''}>
               <option value="">Semua rincian</option>
+              <option value="draft">Draf</option>
               <option value="submitted">Menunggu verifikasi</option>
-              <option value="under_review">Dalam tinjauan</option>
+              <option value="under_review">Dalam review</option>
               <option value="revision_requested">Perlu revisi</option>
               <option value="approved">Disetujui</option>
               <option value="rejected">Ditolak</option>
               <option value="withdrawn">Dibatalkan</option>
             </Select>
           </div>
-          <button type="submit" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+          <Button type="submit" variant="outline" size="lg">
             Saring
-          </button>
+          </Button>
         </form>
       </div>
 
       {filteredSubmissions.length ? (
-        <ActivityHistoryList submissions={filteredSubmissions} />
+        <ActivityHistoryList
+          submissions={filteredSubmissions}
+          highlightId={params.highlight}
+          locale={user.preferredLocale}
+        />
       ) : (
         <EmptyState
           icon={Award}
+          illustration="empty-filter"
           title="Belum ada aktivitas pada filter ini"
-          description="Kirim pencapaian baru atau ubah filter untuk melihat riwayat pengajuan Anda."
+          description="Kirim pencapaian baru atau reset filter untuk melihat seluruh riwayat pengajuan Anda."
           action={
-            <Link href="/employee/submissions/new" className={buttonVariants({ size: 'lg' })}>
-              Ajukan Pencapaian
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {activeGroup !== 'all' || detailStatus ? (
+                <Link
+                  href="/employee/submissions"
+                  className={buttonVariants({ variant: 'outline', size: 'lg' })}
+                >
+                  Reset Filter
+                </Link>
+              ) : null}
+              <Link href="/employee/submissions/new" className={buttonVariants({ size: 'lg' })}>
+                Ajukan Pencapaian
+              </Link>
+            </div>
           }
         />
       )}

@@ -1,4 +1,4 @@
-import { Gift, ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
 import { RewardBadgeSvg } from '@/components/arena/reward-badge-svg';
@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getEmployeeVerifiedBalance, getRewards } from '@/features/employee/server';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
+import { formatPoints, unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ function resolveRewardStateInfo(options: {
   award?: { status: string; awarded_at: string; notes: string };
   points: number;
   required: number;
+  maxRankRequired: number | null;
   isRankBased: boolean;
   campaignStatus?: string;
 }): {
@@ -28,7 +30,7 @@ function resolveRewardStateInfo(options: {
   explanation: string;
   svgVariant: 'trophy' | 'medal' | 'check';
 } {
-  const { award, points, required, isRankBased, campaignStatus } = options;
+  const { award, points, required, maxRankRequired, isRankBased, campaignStatus } = options;
 
   if (award) {
     if (award.status === 'fulfilled') {
@@ -58,19 +60,29 @@ function resolveRewardStateInfo(options: {
   if (required > 0 && points < required) {
     return {
       label: 'Target Belum Tercapai',
-      explanation: `Kumpulkan ${required - points} poin terverifikasi lagi agar memenuhi syarat pertimbangan reward.`,
+      explanation: `Kumpulkan ${formatPoints(required - points)} poin terverifikasi lagi agar memenuhi syarat pertimbangan reward.`,
       svgVariant: 'check',
     };
   }
 
   if (isRankBased) {
+    const rankPhrase = maxRankRequired ? `Top ${maxRankRequired}` : 'peringkat teratas';
     return {
       label:
         campaignStatus === 'finalized'
           ? 'Menunggu Penetapan Resmi'
-          : 'Target Poin Tercapai — Menunggu Finalisasi Peringkat',
+          : `Syarat Peringkat (${rankPhrase}) — Menunggu Finalisasi`,
       explanation:
-        'Pemenuhan batas poin tidak otomatis menetapkan penghargaan; reward berbasis peringkat ditentukan setelah klasemen difinalisasi.',
+        'Penilaian utama bergantung pada posisi klasemen final. Pencapaian target poin minimum tidak otomatis menetapkan reward peringkat.',
+      svgVariant: 'medal',
+    };
+  }
+
+  if (required <= 0) {
+    return {
+      label: 'Menunggu Evaluasi Admin',
+      explanation:
+        'Reward ini ditetapkan melalui evaluasi Administrator berdasarkan catatan pencapaian kompetisi.',
       svgVariant: 'medal',
     };
   }
@@ -99,10 +111,11 @@ export default async function RewardsPage() {
         eyebrow="Apresiasi & Reward"
         breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Reward' }]}
         title="Reward & Pencapaian Saya"
-        description="Pantau target poin reward, periode kompetisi terkait, serta status penetapan apresiasi internal Anda."
+        description="Pantau syarat poin dan peringkat reward, periode kompetisi terkait, serta status penetapan apresiasi internal Anda."
         actions={
           <Link href="/employee/leaderboard" className={buttonVariants({ variant: 'outline' })}>
-            Lihat Klasemen
+            <Trophy className="h-4 w-4" aria-hidden="true" />
+            <span>Lihat Klasemen</span>
           </Link>
         }
       />
@@ -110,7 +123,7 @@ export default async function RewardsPage() {
       <StateBanner
         tone="info"
         title="Kebijakan Penghargaan Internal"
-        description="Reward bersifat apresiasi internal sesuai ketentuan program (bukan dompet poin atau penukaran uang tunai). Pemenuhan bar progres tidak berarti reward otomatis ditetapkan."
+        description="Reward berupa apresiasi internal sesuai ketentuan program (bukan dompet poin atau penukaran uang tunai). Pemenuhan batas syarat tidak berarti reward otomatis ditetapkan."
       />
 
       {rewardResult.error || balanceResult.error ? (
@@ -132,9 +145,7 @@ export default async function RewardsPage() {
             const rewardAwards = awards.filter((item) => item.reward_id === reward.id);
             const award = rewardAwards.find((item) => item.status !== 'revoked') ?? rewardAwards[0];
             const required = reward.min_points_required ?? 0;
-            const linkedCampaign = Array.isArray(reward.campaigns)
-              ? reward.campaigns[0]
-              : reward.campaigns;
+            const linkedCampaign = unwrapRelation(reward.campaigns);
             const rewardPoints = reward.campaign_id
               ? (balanceResult.byCampaign[reward.campaign_id] ?? 0)
               : points;
@@ -146,9 +157,12 @@ export default async function RewardsPage() {
               award,
               points: rewardPoints,
               required,
+              maxRankRequired: reward.max_rank_required ?? null,
               isRankBased,
               campaignStatus: linkedCampaign?.status,
             });
+
+            const pointsMet = required === 0 || rewardPoints >= required;
 
             return (
               <Card key={reward.id} variant="default" className="flex flex-col justify-between">
@@ -158,16 +172,18 @@ export default async function RewardsPage() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <CardTitle className="text-base">{reward.title}</CardTitle>
-                        {reward.is_placeholder_demo ? (
-                          <Badge variant="gold">Contoh Demo</Badge>
-                        ) : (
-                          <Badge variant="success">Aktif</Badge>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {linkedCampaign ? <StatusBadge status={linkedCampaign.status} /> : null}
+                          {reward.is_placeholder_demo ? (
+                            <Badge variant="gold">Contoh Demo</Badge>
+                          ) : null}
+                        </div>
                       </div>
                       {linkedCampaign ? (
                         <p className="text-xs text-muted-foreground">
-                          {linkedCampaign.title} · {formatJakartaDateOnly(linkedCampaign.starts_at)}{' '}
-                          – {formatJakartaDateOnly(linkedCampaign.ends_at)}
+                          {linkedCampaign.title} ·{' '}
+                          {formatJakartaDateOnly(linkedCampaign.starts_at, user.preferredLocale)} –{' '}
+                          {formatJakartaDateOnly(linkedCampaign.ends_at, user.preferredLocale)}
                         </p>
                       ) : null}
                     </div>
@@ -177,7 +193,26 @@ export default async function RewardsPage() {
                 <CardContent className="space-y-4">
                   <p className="text-sm leading-6 text-muted-foreground">{reward.description}</p>
 
-                  {required > 0 ? (
+                  {isRankBased ? (
+                    <div className="rounded-lg border border-brand-gold/35 bg-accent/35 p-3 text-xs space-y-1">
+                      <p className="font-semibold text-foreground">
+                        Kriteria Berbasis Peringkat
+                        {reward.max_rank_required ? ` (Top ${reward.max_rank_required})` : ''}
+                      </p>
+                      <p className="text-muted-foreground leading-5">
+                        {reward.requires_finalized_campaign
+                          ? 'Membutuhkan finalisasi klasemen kompetisi oleh Administrator.'
+                          : 'Mempertimbangkan posisi peringkat teratas pada periode program.'}
+                        {reward.quota ? ` · Kuota ${reward.quota} penerima.` : ''}
+                      </p>
+                      {required > 0 ? (
+                        <p className="font-medium text-foreground tabular-nums pt-1">
+                          Syarat poin minimum: {formatPoints(rewardPoints)} /{' '}
+                          {formatPoints(required)} poin terverifikasi
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : required > 0 ? (
                     <ProgressBar
                       label="Progres poin terverifikasi Anda"
                       value={rewardPoints}
@@ -187,7 +222,7 @@ export default async function RewardsPage() {
                           ? 'success'
                           : 'gold'
                       }
-                      valueLabel={`${rewardPoints} / ${required} poin`}
+                      valueLabel={`${formatPoints(rewardPoints)} / ${formatPoints(required)} poin`}
                     />
                   ) : null}
 
@@ -199,7 +234,11 @@ export default async function RewardsPage() {
                       {award ? (
                         <StatusBadge status={award.status} />
                       ) : (
-                        <Badge variant={rewardPoints >= required ? 'navy' : 'default'}>
+                        <Badge
+                          variant={
+                            isRankBased ? 'navy' : required > 0 && pointsMet ? 'navy' : 'default'
+                          }
+                        >
                           {stateInfo.label}
                         </Badge>
                       )}
@@ -212,7 +251,7 @@ export default async function RewardsPage() {
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
                         <span>
                           {award.status === 'revoked' ? 'Status dicabut pada' : 'Tercatat pada'}{' '}
-                          {formatJakartaDateTime(award.awarded_at)}
+                          {formatJakartaDateTime(award.awarded_at, user.preferredLocale)}
                           {award.notes ? ` · ${award.notes}` : ''}
                         </span>
                       </p>
@@ -229,13 +268,14 @@ export default async function RewardsPage() {
               </CardHeader>
               <CardContent className="space-y-3 text-xs leading-6 text-muted-foreground">
                 <p>
-                  <strong className="text-foreground">1. Pemenuhan Poin:</strong> Hanya pengajuan
-                  yang disetujui Reviewer yang dihitung sebagai poin terverifikasi.
+                  <strong className="text-foreground">1. Pemenuhan Syarat:</strong> Hanya pengajuan
+                  yang disetujui Reviewer yang dihitung sebagai poin terverifikasi maupun peringkat
+                  resmi.
                 </p>
                 <p>
                   <strong className="text-foreground">2. Evaluasi &amp; Finalisasi:</strong>{' '}
-                  Administrator meninjau syarat poin maupun peringkat akhir sesuai periode
-                  kompetisi.
+                  Administrator meninjau syarat poin maupun peringkat akhir setelah periode
+                  kompetisi selesai.
                 </p>
                 <p>
                   <strong className="text-foreground">3. Penetapan Resmi:</strong> Status berubah
@@ -248,9 +288,10 @@ export default async function RewardsPage() {
         </div>
       ) : (
         <EmptyState
-          icon={Gift}
-          title="Belum ada program reward"
-          description="Reward kompetisi akan tampil setelah administrator menambahkan daftar penghargaan aktif."
+          icon={Trophy}
+          illustration="empty-competitions"
+          title="Belum ada program reward tersedia"
+          description="Target dan penghargaan resmi akan tampil otomatis setelah administrator memublikasikan program."
         />
       )}
     </ContentContainer>

@@ -12,6 +12,7 @@ describe('Asia/Jakarta timezone and campaign deadline helpers', () => {
   it('converts Asia/Jakarta wall-clock deadline to exact UTC instant', () => {
     expect(jakartaWallTimeToUtcIso('2026-10-01T00:00')).toBe('2026-09-30T17:00:00.000Z');
     expect(jakartaWallTimeToUtcIso('2026-12-31T23:59:59')).toBe('2026-12-31T16:59:59.000Z');
+    expect(jakartaWallTimeToUtcIso('2026-12-31T23:59:59.999')).toBe('2026-12-31T16:59:59.999Z');
   });
 
   it('rejects malformed or rolled-over invalid calendar dates', () => {

@@ -19,8 +19,11 @@ export default async function NewSubmissionPage({
 }: {
   searchParams: Promise<{ campaign?: string; category?: string }>;
 }) {
-  await requireWorkspaceAccess('/employee/submissions/new');
-  const [options, params] = await Promise.all([getSubmissionOptions(), searchParams]);
+  const user = await requireWorkspaceAccess('/employee/submissions/new');
+  const [options, params] = await Promise.all([
+    getSubmissionOptions(undefined, { userId: user.id, userRegionId: user.regionId }),
+    searchParams,
+  ]);
   const initialIdempotencyKey = crypto.randomUUID();
   const defaultOccurredAt = toJakartaDateInputValue(new Date());
 
@@ -59,14 +62,21 @@ export default async function NewSubmissionPage({
               initialCategoryId={params.category}
               initialIdempotencyKey={initialIdempotencyKey}
               defaultOccurredAt={defaultOccurredAt}
+              preferredLocale={user.preferredLocale}
             />
           </CardContent>
         </Card>
       ) : (
         <EmptyState
           icon={Award}
+          illustration="empty-competitions"
           title="Belum ada kompetisi aktif"
           description="Kompetisi aktif belum tersedia untuk menerima pengajuan pencapaian saat ini."
+          action={
+            <Link href="/employee" className={buttonVariants({ variant: 'outline' })}>
+              Kembali ke Beranda
+            </Link>
+          }
         />
       )}
     </ContentContainer>

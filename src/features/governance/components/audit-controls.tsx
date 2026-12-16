@@ -34,7 +34,13 @@ export function LedgerAdjustmentForm({
   reversibleEntries: LedgerEntryOption[];
 }) {
   const [state, action, pending] = useActionState<GovernanceActionState, FormData>(
-    adjustLedgerAction,
+    async (prev, formData) => {
+      try {
+        return await adjustLedgerAction(prev, formData);
+      } finally {
+        setConfirmOpen(false);
+      }
+    },
     { ok: true },
   );
   const [mode, setMode] = useState<'adjustment' | 'reversal'>('adjustment');
@@ -225,13 +231,18 @@ export function LedgerAdjustmentForm({
             ? 'Konfirmasi pembatalan kompensasi poin?'
             : 'Konfirmasi pencatatan penyesuaian poin?'
         }
-        description="Catatan poin disimpan secara permanen dan tidak dapat dihapus setelah tersimpan. Seluruh tindakan tercatat pada jejak audit."
+        description={
+          mode === 'reversal' && selectedEntry
+            ? `Membalik entri ${selectedEntry.participantName ?? 'peserta'} pada ${selectedEntry.campaignTitle ?? 'kompetisi'} sebesar ${-selectedEntry.points_delta > 0 ? `+${-selectedEntry.points_delta}` : -selectedEntry.points_delta} poin. Catatan asli tetap tersimpan untuk audit.`
+            : 'Catatan poin disimpan secara permanen dan tidak dapat dihapus setelah tersimpan. Seluruh tindakan tercatat pada jejak audit.'
+        }
         confirmLabel="Ya, Catat Sekarang"
         destructive={mode === 'reversal'}
         pending={pending}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => {
+          if (!pending) setConfirmOpen(false);
+        }}
         onConfirm={() => {
-          setConfirmOpen(false);
           formRef.current?.requestSubmit();
         }}
       />

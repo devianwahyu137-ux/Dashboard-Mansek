@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils';
+import { cn, formatPoints } from '@/lib/utils';
 
 interface ProgressBarProps {
   label: string;
@@ -7,6 +7,7 @@ interface ProgressBarProps {
   tone?: 'navy' | 'gold' | 'success';
   valueLabel?: string;
   surface?: 'default' | 'inverted';
+  showExceededNote?: boolean;
 }
 
 export function ProgressBar({
@@ -16,9 +17,12 @@ export function ProgressBar({
   tone = 'gold',
   valueLabel,
   surface = 'default',
+  showExceededNote = true,
 }: ProgressBarProps) {
   const safeMax = max > 0 ? max : 100;
-  const percentage = Math.max(0, Math.min(100, Math.round((value / safeMax) * 100)));
+  const rawPercentage = Math.max(0, Math.round((value / safeMax) * 100));
+  const visualPercentage = Math.min(100, rawPercentage);
+  const exceededBy = max > 0 && value > max ? value - max : 0;
 
   const isInverted = surface === 'inverted';
 
@@ -33,10 +37,10 @@ export function ProgressBar({
         <span
           className={cn(
             'shrink-0 font-medium tabular-nums',
-            isInverted ? 'text-white/80' : 'text-muted-foreground',
+            isInverted ? 'text-white/85' : 'text-muted-foreground',
           )}
         >
-          {valueLabel ?? `${value} / ${max} (${percentage}%)`}
+          {valueLabel ?? `${formatPoints(value)} / ${formatPoints(max)} (${rawPercentage}%)`}
         </span>
       </div>
       <div
@@ -48,20 +52,31 @@ export function ProgressBar({
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={percentage}
+        aria-valuenow={visualPercentage}
+        aria-valuetext={`${formatPoints(value)} dari ${formatPoints(max)} poin (${rawPercentage}%)`}
       >
         <div
           className={cn(
-            'h-full rounded-full transition-all duration-300',
+            'h-full rounded-full transition-[width] duration-300 ease-out',
             tone === 'success'
               ? 'bg-brand-success'
               : tone === 'navy'
                 ? 'bg-primary'
                 : 'bg-brand-gold',
           )}
-          style={{ width: `${percentage}%` }}
+          style={{ width: `${visualPercentage}%` }}
         />
       </div>
+      {showExceededNote && exceededBy > 0 ? (
+        <p
+          className={cn(
+            'text-[11px] font-medium tabular-nums',
+            isInverted ? 'text-[#7FE0C6]' : 'text-success',
+          )}
+        >
+          Target terlampaui +{formatPoints(exceededBy)} poin (capaian aktual {rawPercentage}%)
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -41,5 +41,34 @@ export async function POST(request: Request) {
     // Redirect cleanly to /login even if Supabase session is already invalid or unreachable.
   }
 
-  return NextResponse.redirect(new URL('/login', request.url), { status: 303 });
+  const reqHost = request.headers.get('host');
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const defaultProto = request.url.startsWith('http://') ? 'http' : 'https';
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const configuredHost = (() => {
+    try {
+      return configuredAppUrl ? new URL(configuredAppUrl).host : null;
+    } catch {
+      return null;
+    }
+  })();
+  const allowedHosts = new Set([reqHost, configuredHost].filter((h): h is string => Boolean(h)));
+  const safeHost =
+    forwardedHost && allowedHosts.has(forwardedHost)
+      ? forwardedHost
+      : reqHost && !reqHost.startsWith('0.0.0.0')
+        ? reqHost
+        : null;
+
+  let redirectBase = request.url;
+  if (safeHost) {
+    const safeProto =
+      forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : defaultProto;
+    redirectBase = `${safeProto}://${safeHost}`;
+  } else if (configuredAppUrl) {
+    redirectBase = configuredAppUrl;
+  }
+
+  return NextResponse.redirect(new URL('/login', redirectBase), { status: 303 });
 }

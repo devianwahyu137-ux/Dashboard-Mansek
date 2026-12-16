@@ -6,15 +6,15 @@ import { useActionState, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Label, Select } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { StateBanner } from '@/components/ui/state-banner';
 import {
   assignUserRoleAction,
@@ -73,19 +73,40 @@ export function ParticipantManageDialog({
   currentAdminId: string;
 }) {
   const [scopeState, scopeAction, scopePending] = useActionState<GovernanceActionState, FormData>(
-    updateParticipantScopeAction,
+    async (prev, formData) => {
+      try {
+        return await updateParticipantScopeAction(prev, formData);
+      } finally {
+        setConfirmDeactivate(false);
+      }
+    },
     { ok: true },
   );
   const [revokeState, revokeAction, revokePending] = useActionState<
     GovernanceActionState,
     FormData
-  >(revokeUserRoleAction, { ok: true });
+  >(
+    async (prev, formData) => {
+      try {
+        return await revokeUserRoleAction(prev, formData);
+      } finally {
+        setPendingRevokeRole(null);
+      }
+    },
+    { ok: true },
+  );
 
   const [regionId, setRegionId] = useState(initialRegionId ?? '');
   const [teamId, setTeamId] = useState(initialTeamId ?? '');
   const [status, setStatus] = useState(initialStatus);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [pendingRevokeRole, setPendingRevokeRole] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const scopeFormRef = useRef<HTMLFormElement>(null);
+  const revokeFormRef = useRef<HTMLFormElement>(null);
+  const revokeRoleInputRef = useRef<HTMLInputElement>(null);
 
   const filteredTeams = teams.filter((t) => !regionId || t.region_id === regionId);
 
@@ -99,7 +120,7 @@ export function ParticipantManageDialog({
 
   return (
     <>
-      <Dialog
+      <Sheet
         onOpenChange={(open) => {
           if (open) {
             setRegionId(initialRegionId ?? '');
@@ -108,19 +129,19 @@ export function ParticipantManageDialog({
           }
         }}
       >
-        <DialogTrigger asChild>
+        <SheetTrigger asChild>
           <Button type="button" size="sm" variant="outline">
             <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Kelola</span>
           </Button>
-        </DialogTrigger>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{fullName}</DialogTitle>
-            <DialogDescription>
+        </SheetTrigger>
+        <SheetContent side="right" showCloseButton className="w-full max-w-lg overflow-y-auto p-6">
+          <SheetHeader className="p-0 pb-4">
+            <SheetTitle>{fullName}</SheetTitle>
+            <SheetDescription>
               {employeeCode} · Kelola wilayah, tim, status akun, serta peran akses aktif.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           <div className="space-y-5">
             {/* Section 1: Region, Team & Status */}
@@ -196,7 +217,7 @@ export function ParticipantManageDialog({
               </div>
             </form>
 
-            {/* Section 2: Active Role Assignments */}
+            {/* Section 2: Active Role Assignments (Confirmed Revocation) */}
             <div className="space-y-2.5 border-t border-border/80 pt-4">
               <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 Peran Akses Aktif ({activeRoles.length})
@@ -207,6 +228,10 @@ export function ParticipantManageDialog({
               {revokeState.ok && revokeState.message ? (
                 <StateBanner tone="success" description={revokeState.message} />
               ) : null}
+
+              <form ref={revokeFormRef} action={revokeAction} className="hidden">
+                <input ref={revokeRoleInputRef} type="hidden" name="userRoleId" value="" />
+              </form>
 
               <div className="space-y-2">
                 {activeRoles.map((roleItem) => {
@@ -227,19 +252,17 @@ export function ParticipantManageDialog({
                         ) : null}
                       </div>
                       {!isSelfAdmin && activeRoles.length > 1 ? (
-                        <form action={revokeAction}>
-                          <input type="hidden" name="userRoleId" value={roleItem.id} />
-                          <Button
-                            type="submit"
-                            size="sm"
-                            variant="ghost"
-                            disabled={revokePending}
-                            className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Cabut</span>
-                          </Button>
-                        </form>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={revokePending}
+                          onClick={() => setPendingRevokeRole({ id: roleItem.id, label })}
+                          className="min-h-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Cabut</span>
+                        </Button>
                       ) : null}
                     </div>
                   );
@@ -273,16 +296,16 @@ export function ParticipantManageDialog({
               )}
             </div>
 
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-elevated/60 p-3 text-[11px] text-muted-foreground">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-elevated/60 p-3 text-xs text-muted-foreground">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 Akun dengan riwayat poin atau pengajuan tidak dihapus permanen; gunakan status{' '}
                 <strong>Dinonaktifkan</strong> untuk mencabut akses masuk secara aman.
               </span>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDialog
         open={confirmDeactivate}
@@ -291,10 +314,29 @@ export function ParticipantManageDialog({
         confirmLabel="Ya, Ubah Status Akun"
         destructive
         pending={scopePending}
-        onCancel={() => setConfirmDeactivate(false)}
+        onCancel={() => {
+          if (!scopePending) setConfirmDeactivate(false);
+        }}
         onConfirm={() => {
-          setConfirmDeactivate(false);
           scopeFormRef.current?.requestSubmit();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRevokeRole)}
+        title={`Cabut peran ${pendingRevokeRole?.label ?? ''}?`}
+        description={`Pengguna ${fullName} akan kehilangan kewenangan ${pendingRevokeRole?.label ?? ''} pada workspace terkait.`}
+        confirmLabel="Ya, Cabut Peran"
+        destructive
+        pending={revokePending}
+        onCancel={() => {
+          if (!revokePending) setPendingRevokeRole(null);
+        }}
+        onConfirm={() => {
+          if (pendingRevokeRole && revokeRoleInputRef.current) {
+            revokeRoleInputRef.current.value = pendingRevokeRole.id;
+            revokeFormRef.current?.requestSubmit();
+          }
         }}
       />
     </>
@@ -329,7 +371,7 @@ export function AssignRoleForm({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+        className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer"
       >
         <div>
           <p className="text-sm font-semibold text-foreground">

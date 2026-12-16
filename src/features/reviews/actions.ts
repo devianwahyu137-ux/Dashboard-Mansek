@@ -51,7 +51,9 @@ export async function processReviewAction(
             ? 'Batas maksimum klaim yang disetujui untuk aktivitas/aturan ini telah tercapai.'
             : rawMsg.includes('not pending')
               ? 'Pengajuan ini sudah diproses sebelumnya.'
-              : 'Keputusan tidak dapat diproses. Periksa status antrean dan hak akses Anda.';
+              : rawMsg.includes('inactive') || rawMsg.includes('eligible')
+                ? 'Profil peserta sudah nonaktif atau tidak lagi eligible pada kompetisi ini.'
+                : 'Keputusan tidak dapat diproses. Periksa status antrean dan hak akses Anda.';
     return {
       ok: false,
       error: friendly,

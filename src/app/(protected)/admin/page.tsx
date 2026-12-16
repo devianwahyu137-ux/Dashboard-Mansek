@@ -1,20 +1,17 @@
 import {
   Activity,
-  BarChart3,
   CalendarClock,
   CheckSquare,
   Clock3,
   Gift,
-  ShieldCheck,
   SlidersHorizontal,
   Trophy,
-  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 
 import { ActivityTimeline, type TimelineEntry } from '@/components/arena/activity-timeline';
+import { RegionalAccentMark } from '@/components/arena/illustrations';
 import { ComparisonBarChart } from '@/components/charts/comparison-bar-chart';
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
@@ -29,47 +26,9 @@ import { getAdminMetrics } from '@/features/governance/server';
 import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatAuditActionLabel } from '@/lib/presentation/labels';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
+import { formatPoints, unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
-
-const CONTROL_MODULES = [
-  {
-    href: '/reviewer/queue',
-    title: 'Pusat Persetujuan',
-    description: 'Verifikasi klaim tertunda, periksa bukti, dan putuskan poin atau revisi.',
-    icon: CheckSquare,
-  },
-  {
-    href: '/admin/campaigns',
-    title: 'Kelola Kompetisi & Aturan',
-    description: 'Atur periode kompetisi, template kategori, aturan poin, dan finalisasi.',
-    icon: SlidersHorizontal,
-  },
-  {
-    href: '/admin/participants',
-    title: 'Peserta & Peran Akses',
-    description: 'Kelola wilayah kerja, tim, status akun aktif, dan penugasan peran.',
-    icon: Users,
-  },
-  {
-    href: '/admin/rewards',
-    title: 'Reward & Distribusi',
-    description: 'Tetapkan syarat peringkat/poin, pemenang terverifikasi, dan pengiriman.',
-    icon: Gift,
-  },
-  {
-    href: '/admin/reports',
-    title: 'Laporan Area 3',
-    description: 'Pantau partisipasi lintas wilayah & unduh ekspor CSV bebas formula berbahaya.',
-    icon: BarChart3,
-  },
-  {
-    href: '/admin/audit',
-    title: 'Audit & Penyesuaian Poin',
-    description: 'Periksa riwayat perubahan sensitif dan koreksi kompensasi poin terkontrol.',
-    icon: ShieldCheck,
-  },
-] as const;
 
 export default async function AdminWorkspacePage() {
   const user = await requireWorkspaceAccess('/admin');
@@ -77,23 +36,23 @@ export default async function AdminWorkspacePage() {
   const metrics = await getAdminMetrics();
 
   const auditTimeline: TimelineEntry[] = metrics.recentAudit.map((row) => {
-    const actor = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    const actor = unwrapRelation(row.profiles);
     const actorName = actor?.full_name ? `${actor.full_name} · ` : '';
     return {
       id: row.id,
       title: formatAuditActionLabel(row.action),
-      subtitle: `${actorName}${formatJakartaDateTime(row.created_at)}`,
+      subtitle: `${actorName}${formatJakartaDateTime(row.created_at, user.preferredLocale)}`,
     };
   });
 
   const activeCamp = metrics.activeCampaign;
 
   return (
-    <ContentContainer variant="dashboard" className="space-y-8">
+    <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
         eyebrow="Control Center"
         title={`Ringkasan Operasional — ${user.fullName}`}
-        description="Pusat kendali antrean verifikasi, tingkat partisipasi kompetisi Area 3, dan kesiapan distribusi reward."
+        description="Pusat kendali antrean verifikasi, konfigurasi kompetisi Area 3, dan kesiapan distribusi reward."
         status="Administrator"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -103,7 +62,8 @@ export default async function AdminWorkspacePage() {
               </Link>
             ) : null}
             <Link href="/admin/campaigns" className={buttonVariants({ variant: 'outline' })}>
-              Kelola Kompetisi
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>Kelola Kompetisi</span>
             </Link>
             <Link href="/reviewer/queue" className={buttonVariants()}>
               <CheckSquare className="h-4 w-4" aria-hidden="true" />
@@ -121,19 +81,14 @@ export default async function AdminWorkspacePage() {
         />
       ) : null}
 
-      {/* Highlighted Active Competition + Priority Attention */}
+      {/* Highlighted Active Competition + Immediate Operational Priorities */}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <Card className="border-brand-navy/15 bg-card">
           <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 pb-3">
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                  Kompetisi Prioritas
-                </p>
-                {activeCamp?.is_placeholder_demo ? (
-                  <Badge variant="gold">Demo Sintetis</Badge>
-                ) : null}
-              </div>
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                Kompetisi Prioritas
+              </p>
               <CardTitle className="text-lg">
                 {activeCamp?.title ?? 'Belum ada kompetisi aktif'}
               </CardTitle>
@@ -147,22 +102,27 @@ export default async function AdminWorkspacePage() {
                   <div>
                     <p className="text-xs text-muted-foreground">Periode Berjalan</p>
                     <p className="mt-0.5 text-xs font-semibold text-foreground">
-                      {formatJakartaDateOnly(activeCamp.starts_at)} –{' '}
-                      {formatJakartaDateOnly(activeCamp.ends_at)}
+                      {formatJakartaDateOnly(activeCamp.starts_at, user.preferredLocale)} –{' '}
+                      {formatJakartaDateOnly(activeCamp.ends_at, user.preferredLocale)}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Batas Klaim Peserta</p>
                     <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-foreground">
                       <CalendarClock className="h-3.5 w-3.5 text-brand-gold" aria-hidden="true" />
-                      <span>{formatJakartaDateTime(activeCamp.submission_deadline_at)}</span>
+                      <span>
+                        {formatJakartaDateTime(
+                          activeCamp.submission_deadline_at,
+                          user.preferredLocale,
+                        )}
+                      </span>
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Batas Verifikasi</p>
                     <p className="mt-0.5 text-xs font-semibold text-foreground">
                       {activeCamp.review_deadline_at
-                        ? formatJakartaDateTime(activeCamp.review_deadline_at)
+                        ? formatJakartaDateTime(activeCamp.review_deadline_at, user.preferredLocale)
                         : 'Mengikuti akhir periode'}
                     </p>
                   </div>
@@ -176,7 +136,7 @@ export default async function AdminWorkspacePage() {
                   </span>
                   <Link
                     href="/admin/campaigns"
-                    className="font-semibold text-primary hover:underline dark:text-brand-gold"
+                    className="inline-flex min-h-9 items-center font-semibold text-primary hover:underline dark:text-brand-gold"
                   >
                     Atur kompetisi &amp; aturan poin →
                   </Link>
@@ -230,8 +190,8 @@ export default async function AdminWorkspacePage() {
         </Card>
       </div>
 
-      {/* Focused 4-Card Primary KPI Strip */}
-      <section aria-label="Metrik operasional utama" className="space-y-4">
+      {/* Focused 4-Card KPI Strip (with actionable links) */}
+      <section aria-label="Metrik operasional utama">
         <div className="grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label="Menunggu Verifikasi"
@@ -239,42 +199,46 @@ export default async function AdminWorkspacePage() {
             detail="Klaim siap diputuskan reviewer"
             icon={Clock3}
             accent="navy"
+            href="/reviewer/queue"
           />
           <MetricCard
-            label="Tingkat Partisipasi"
+            label="Partisipasi Lintas Program"
             value={`${metrics.participationRate}%`}
-            detail={`Peserta pengaju ÷ ${metrics.eligibleParticipants} eligible`}
+            detail={`Cakupan ${metrics.eligibleParticipants} peserta unik aktif`}
             icon={Activity}
             accent="success"
+            href="/admin/participants"
           />
           <MetricCard
             label="Total Poin Terverifikasi"
-            value={String(metrics.totalAwardedPoints)}
+            value={formatPoints(metrics.totalAwardedPoints)}
             detail={`${metrics.approvedSubmissions} disetujui · ${metrics.rejectedSubmissions} ditolak`}
             icon={Trophy}
             accent="gold"
+            href="/admin/reports"
           />
           <MetricCard
-            label="Distribusi Reward"
+            label="Antrean Distribusi Reward"
             value={String(metrics.pendingRewardFulfillments)}
-            detail={`Belum terkirim (${metrics.activeRewards} program aktif)`}
+            detail={`Dari ${metrics.activeRewards} program reward aktif`}
             icon={Gift}
             accent="neutral"
+            href="/admin/rewards"
           />
         </div>
       </section>
 
-      {/* Priority Queue Preview + Regional & Category Comparison */}
-      <section aria-label="Pratinjau antrean dan perbandingan" className="space-y-4">
+      {/* Regional & Category Performance Comparison */}
+      <section aria-label="Perbandingan performa wilayah dan kategori" className="space-y-4">
         <SectionHeader
-          title="Perbandingan Performa & Antrean Masuk"
-          description="Poin resmi terverifikasi per wilayah dan kategori disertai klaim tertunda terlama."
+          title="Perbandingan Performa Keseluruhan"
+          description="Akumulasi poin resmi seluruh kompetisi aktif dan selesai per wilayah dan kategori."
           action={
             <Link
               href="/admin/reports"
-              className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+              className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
             >
-              Buka laporan lengkap
+              Buka laporan lengkap →
             </Link>
           }
         />
@@ -308,13 +272,16 @@ export default async function AdminWorkspacePage() {
             </CardContent>
           </Card>
         </div>
+      </section>
 
+      {/* Priority Queue Preview + Administrative Audit Feed (no redundant sidebar copy) */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)] lg:items-start">
         <Card className="overflow-hidden">
           <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
             <CardTitle>Antrean Verifikasi Terbaru</CardTitle>
             <Link
               href="/reviewer/queue"
-              className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+              className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
             >
               Lihat semua antrean
             </Link>
@@ -323,14 +290,10 @@ export default async function AdminWorkspacePage() {
             {metrics.pendingQueuePreview.length ? (
               <div className="divide-y divide-border/80">
                 {metrics.pendingQueuePreview.map((row) => {
-                  const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-                  const reg = Array.isArray(row.regions) ? row.regions[0] : row.regions;
-                  const act = Array.isArray(row.activities) ? row.activities[0] : row.activities;
-                  const cat = act
-                    ? Array.isArray(act.categories)
-                      ? act.categories[0]
-                      : act.categories
-                    : null;
+                  const prof = unwrapRelation(row.profiles);
+                  const reg = unwrapRelation(row.regions);
+                  const act = unwrapRelation(row.activities);
+                  const cat = act ? unwrapRelation(act.categories) : undefined;
                   return (
                     <Link
                       key={row.id}
@@ -341,16 +304,25 @@ export default async function AdminWorkspacePage() {
                         <p className="truncate text-sm font-semibold text-foreground">
                           {row.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {prof?.full_name ?? 'Peserta'} · {reg?.name ?? 'Wilayah'}
-                          {cat?.name ? ` · ${cat.name}` : ''}
-                          {row.submitted_at ? ` · ${formatJakartaDateTime(row.submitted_at)}` : ''}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <span>{prof?.full_name ?? 'Peserta'}</span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <RegionalAccentMark regionName={reg?.name} />
+                            <span>{reg?.name ?? 'Wilayah'}</span>
+                          </span>
+                          {cat?.name ? <span>· {cat.name}</span> : null}
+                          {row.submitted_at ? (
+                            <span>
+                              · {formatJakartaDateTime(row.submitted_at, user.preferredLocale)}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2.5">
                         <StatusBadge status={row.status} />
                         <span className="text-xs font-semibold tabular-nums">
-                          Estimasi {row.claimed_points} poin
+                          Estimasi {formatPoints(row.claimed_points)} poin
                         </span>
                       </div>
                     </Link>
@@ -361,6 +333,7 @@ export default async function AdminWorkspacePage() {
               <div className="p-6">
                 <EmptyState
                   icon={CheckSquare}
+                  illustration="empty-queue"
                   title="Antrean verifikasi bersih"
                   description="Tidak ada klaim menunggu keputusan reviewer saat ini."
                 />
@@ -368,70 +341,33 @@ export default async function AdminWorkspacePage() {
             )}
           </CardContent>
         </Card>
-      </section>
 
-      {/* Control Modules + Human-Readable Recent Administrative Activity */}
-      <section
-        aria-label="Navigasi operasional dan aktivitas"
-        className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)] lg:items-start"
-      >
-        <div className="space-y-4">
-          <SectionHeader
-            title="Modul Pengelolaan"
-            description="Akses terstruktur seluruh fungsi kompetisi, peserta, reward, dan pelaporan."
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {CONTROL_MODULES.map((mod) => {
-              const Icon = mod.icon;
-              return (
-                <Link
-                  key={mod.href}
-                  href={mod.href}
-                  className="group rounded-xl border border-border bg-card p-4 shadow-[var(--surface-shadow)] transition-all duration-150 hover:border-input hover:bg-elevated/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-elevated text-primary transition-colors group-hover:border-primary/30 dark:text-brand-gold">
-                      <Icon className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
-                    </div>
-                    <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                      {mod.title}
-                    </h3>
-                  </div>
-                  <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
-                    {mod.description}
-                  </p>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <SectionHeader
-            title="Aktivitas Administrasi Terbaru"
-            description="Catatan tindakan penting oleh admin & reviewer."
-            action={
-              <Link
-                href="/admin/audit"
-                className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
-              >
-                Buka jejak audit
-              </Link>
-            }
-          />
-          <Card>
-            <CardContent className="pt-2 pb-2">
-              {auditTimeline.length > 0 ? (
-                <ActivityTimeline items={auditTimeline} />
-              ) : (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  Belum ada aktivitas administrasi tercatat.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </section>
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
+            <CardTitle>Aktivitas Audit Terbaru</CardTitle>
+            <Link
+              href="/admin/audit"
+              className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+            >
+              Jejak audit →
+            </Link>
+          </CardHeader>
+          <CardContent className="pt-2 pb-2">
+            {auditTimeline.length > 0 ? (
+              <ActivityTimeline items={auditTimeline} />
+            ) : (
+              <div className="py-6">
+                <EmptyState
+                  icon={Activity}
+                  illustration="empty-filter"
+                  title="Belum ada log audit"
+                  description="Tindakan penting admin dan reviewer akan tercatat di sini."
+                />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </ContentContainer>
   );
 }

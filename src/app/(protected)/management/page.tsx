@@ -1,44 +1,81 @@
-import { Activity, CheckCircle2, FileSpreadsheet, Gift, Trophy } from 'lucide-react';
+import { Activity, CheckCircle2, Clock3, FileSpreadsheet, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegionalAccentMark } from '@/components/arena/illustrations';
 import { LeaderboardRowItem } from '@/components/arena/leaderboard-preview';
 import { ComparisonBarChart } from '@/components/charts/comparison-bar-chart';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Label, Select } from '@/components/ui/input';
 import { MetricCard } from '@/components/ui/metric-card';
 import { PageHeader } from '@/components/ui/page-header';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { SectionHeader } from '@/components/ui/section-header';
 import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getLeaderboardData } from '@/features/employee/server';
 import { getReportingData } from '@/features/reporting/server';
 import { getUniqueRoleCodes } from '@/lib/auth/rbac';
+import { formatPoints } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ManagementWorkspacePage() {
+export default async function ManagementWorkspacePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ campaign?: string; region?: string }>;
+}) {
   const user = await requireWorkspaceAccess('/management');
+  const params = await searchParams;
   const roles = getUniqueRoleCodes(user);
-  const reportResult = await getReportingData({});
 
-  const activeCampaign =
-    reportResult.data?.campaignOptions.find((c) => c.status === 'active') ??
-    reportResult.data?.campaignOptions[0];
+  const explicitCampaignId =
+    params.campaign && params.campaign !== 'all' ? params.campaign : undefined;
+  const selectedRegionId = params.region || undefined;
 
+  let reportResult = await getReportingData({
+    campaignId: explicitCampaignId,
+    regionId: selectedRegionId,
+  });
+
+  const campaignOptions = reportResult.data?.campaignOptions ?? [];
+  const defaultActiveCampaign =
+    campaignOptions.find((c) => c.status === 'active') ?? campaignOptions[0];
+  const selectedCampaignId =
+    params.campaign === 'all'
+      ? undefined
+      : params.campaign || defaultActiveCampaign?.id || undefined;
+
+  if (!explicitCampaignId && selectedCampaignId && params.campaign !== 'all') {
+    reportResult = await getReportingData({
+      campaignId: selectedCampaignId,
+      regionId: selectedRegionId,
+    });
+  }
+
+  const selectedCampaign = campaignOptions.find((c) => c.id === selectedCampaignId);
   const leaderboard = await getLeaderboardData({
-    campaignId: activeCampaign?.id,
+    campaignId:
+      params.campaign === 'all' ? undefined : (selectedCampaign?.id ?? defaultActiveCampaign?.id),
+    campaignStatus:
+      params.campaign === 'all'
+        ? undefined
+        : (selectedCampaign?.status ?? defaultActiveCampaign?.status),
+    regionId: selectedRegionId,
   });
 
   const scoredLeaders = leaderboard.entries.filter((row) => row.total_points > 0).slice(0, 5);
+  const metrics = reportResult.data?.metrics;
 
   return (
     <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
         eyebrow="Ringkasan Eksekutif"
-        title={`Ikhtisar Kinerja Area 3 — ${user.fullName}`}
-        description="Pemantauan tingkat partisipasi, keandalan verifikasi, peringkat klasemen kompetisi, dan distribusi reward secara baca-saja."
+        title={`Intelijen Kinerja Area 3 — ${user.fullName}`}
+        description="Analisis tingkat partisipasi lintas wilayah, reliabilitas persetujuan, posisi klasemen utama, dan rasio penyaluran reward (baca-saja)."
         status="Akses Baca-Saja"
         statusVariant="navy"
         actions={
@@ -54,13 +91,60 @@ export default async function ManagementWorkspacePage() {
             ) : null}
             <Link href="/management/reports" className={buttonVariants()}>
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Laporan &amp; Ekspor CSV</span>
+              <span>Laporan &amp; Ekspor CSV</span>
             </Link>
           </div>
         }
       />
 
-      {reportResult.error || !reportResult.data ? (
+      {/* Unified Scope Filter (Keeps KPIs, Charts, Scorecard & Leaderboard in Exact Context) */}
+      {campaignOptions.length > 0 ? (
+        <FilterBar
+          key={`${selectedCampaignId ?? 'all'}:${selectedRegionId ?? ''}`}
+          action="/management"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_auto]"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="mgmt-campaign" className="text-xs text-muted-foreground">
+              Cakupan Kompetisi
+            </Label>
+            <Select
+              id="mgmt-campaign"
+              name="campaign"
+              defaultValue={params.campaign === 'all' ? 'all' : (selectedCampaignId ?? 'all')}
+            >
+              <option value="all">Semua Kompetisi Area 3</option>
+              {campaignOptions.map((camp) => (
+                <option key={camp.id} value={camp.id}>
+                  {camp.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="mgmt-region" className="text-xs text-muted-foreground">
+              Filter Wilayah
+            </Label>
+            <Select id="mgmt-region" name="region" defaultValue={selectedRegionId ?? ''}>
+              <option value="">Seluruh Area 3</option>
+              {(reportResult.data?.regionOptions ?? []).map((reg) => (
+                <option key={reg.id} value={reg.id}>
+                  {reg.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="flex items-end">
+            <Button type="submit" size="lg" className="w-full lg:w-auto">
+              Terapkan Cakupan
+            </Button>
+          </div>
+        </FilterBar>
+      ) : null}
+
+      {reportResult.error || !reportResult.data || !metrics ? (
         <StateBanner
           tone="error"
           title="Data eksekutif belum dapat dimuat"
@@ -74,38 +158,93 @@ export default async function ManagementWorkspacePage() {
           >
             <MetricCard
               label="Tingkat Partisipasi"
-              value={`${reportResult.data.metrics.participationRate}%`}
-              detail={`Pengaju unik dari ${reportResult.data.metrics.eligibleParticipants} peserta eligible`}
+              value={`${metrics.participationRate}%`}
+              detail={`Aktif dari ${metrics.eligibleCampaignMemberships} keikutsertaan eligible`}
               icon={Activity}
               accent="navy"
             />
             <MetricCard
-              label="Tingkat Persetujuan"
-              value={`${reportResult.data.metrics.approvalRate}%`}
-              detail={`${reportResult.data.metrics.approvedSubmissions} disetujui dari ${reportResult.data.metrics.decidedSubmissions} diputuskan`}
+              label="Laju Persetujuan"
+              value={`${metrics.approvalRate}%`}
+              detail={`${metrics.approvedSubmissions} disetujui dari ${metrics.decidedSubmissions} diputuskan`}
               icon={CheckCircle2}
               accent="success"
             />
             <MetricCard
               label="Poin Terverifikasi"
-              value={String(reportResult.data.metrics.totalAwardedPoints)}
-              detail="Akumulasi bersih poin resmi"
+              value={formatPoints(metrics.totalAwardedPoints)}
+              detail={
+                selectedCampaign
+                  ? `Konteks: ${selectedCampaign.title}`
+                  : 'Akumulasi bersih lintas kompetisi'
+              }
               icon={Trophy}
               accent="gold"
             />
             <MetricCard
-              label="Reward Terkirim"
-              value={`${reportResult.data.metrics.rewardedDelivered}/${reportResult.data.metrics.rewardAssignments}`}
-              detail={`${reportResult.data.metrics.pendingSubmissions} klaim menunggu verifikasi`}
-              icon={Gift}
+              label="Waktu Putus Rata-Rata"
+              value={
+                metrics.averageTurnaroundHours !== null
+                  ? `${metrics.averageTurnaroundHours} jam`
+                  : '—'
+              }
+              detail={`${metrics.pendingSubmissions} klaim menunggu · Reward ${metrics.rewardedDelivered}/${metrics.rewardAssignments}`}
+              icon={Clock3}
               accent="neutral"
             />
           </section>
 
+          {/* Regional Executive Scorecard Matrix */}
+          <section aria-label="Kartu skor regional" className="space-y-3.5">
+            <SectionHeader
+              title="Kartu Skor Regional Area 3"
+              description="Perbandingan adopsi peserta aktif, efisiensi verifikasi, dan poin per pengaju di setiap wilayah."
+            />
+            <div className="grid gap-4 md:grid-cols-3">
+              {reportResult.data.regionBreakdown.map((reg) => {
+                const regionParticipation =
+                  reg.eligibleCount > 0
+                    ? Math.min(100, Math.round((reg.submittingUsers / reg.eligibleCount) * 100))
+                    : 0;
+                const avgPoints =
+                  reg.submittingUsers > 0 ? Math.round(reg.points / reg.submittingUsers) : 0;
+                return (
+                  <Card key={reg.id} className="space-y-3 p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <RegionalAccentMark regionName={reg.name} />
+                        <h3 className="text-base font-semibold text-foreground">{reg.name}</h3>
+                      </div>
+                      <span className="text-sm font-bold tabular-nums text-foreground">
+                        {formatPoints(reg.points)} poin
+                      </span>
+                    </div>
+                    <ProgressBar
+                      label="Adopsi peserta"
+                      value={reg.submittingUsers}
+                      max={Math.max(1, reg.eligibleCount)}
+                      tone="navy"
+                      showExceededNote={false}
+                      valueLabel={`${reg.submittingUsers}/${reg.eligibleCount} (${regionParticipation}%)`}
+                    />
+                    <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-xs text-muted-foreground tabular-nums">
+                      <span>{reg.approvedCount} klaim disetujui</span>
+                      <span>Rata-rata {formatPoints(avgPoints)} poin/pengaju</span>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+
           <section aria-label="Perbandingan wilayah dan kategori" className="space-y-4">
             <SectionHeader
-              title="Perbandingan Wilayah & Kategori"
-              description="Distribusi poin resmi terverifikasi di seluruh Area 3."
+              title="Distribusi Poin Wilayah & Kategori"
+              description={
+                selectedCampaign
+                  ? `Cakupan aktif: ${selectedCampaign.title}`
+                  : 'Cakupan seluruh kompetisi Area 3.'
+              }
             />
             <div className="grid gap-5 lg:grid-cols-2">
               <Card>
@@ -117,7 +256,7 @@ export default async function ManagementWorkspacePage() {
                     title="Perbandingan poin resmi antar wilayah Area 3"
                     data={reportResult.data.regionalPoints}
                     tone="gold"
-                    emptyMessage="Belum ada poin regional yang disetujui."
+                    emptyMessage="Belum ada poin regional yang disetujui pada cakupan ini."
                   />
                 </CardContent>
               </Card>
@@ -131,7 +270,7 @@ export default async function ManagementWorkspacePage() {
                     title="Perbandingan poin resmi per kategori"
                     data={reportResult.data.categoryPoints}
                     tone="navy"
-                    emptyMessage="Belum ada poin kategori yang disetujui."
+                    emptyMessage="Belum ada poin kategori yang disetujui pada cakupan ini."
                   />
                 </CardContent>
               </Card>
@@ -144,14 +283,15 @@ export default async function ManagementWorkspacePage() {
                 <div>
                   <CardTitle>Ringkasan Master Leaderboard</CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    {activeCampaign ? `Konteks: ${activeCampaign.title}` : 'Kompetisi aktif'}
+                    Konteks:{' '}
+                    {selectedCampaign?.title ?? defaultActiveCampaign?.title ?? 'Kompetisi Aktif'}
                   </p>
                 </div>
                 <Link
                   href="/management/reports"
-                  className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                  className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
                 >
-                  Lihat laporan →
+                  Lihat rincian laporan →
                 </Link>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -176,6 +316,7 @@ export default async function ManagementWorkspacePage() {
                 ) : (
                   <EmptyState
                     icon={Trophy}
+                    illustration="empty-competitions"
                     title="Belum ada perolehan poin"
                     description="Peringkat akan terisi setelah klaim peserta disetujui peninjau."
                   />
@@ -185,41 +326,33 @@ export default async function ManagementWorkspacePage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Status Operasional &amp; Reward</CardTitle>
+                <CardTitle>Kualitas Operasional &amp; Reward</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3.5 py-2.5">
-                  <span className="text-muted-foreground">Menunggu review</span>
+                  <span className="text-muted-foreground">Total pengajuan masuk</span>
                   <span className="font-semibold tabular-nums text-foreground">
-                    {reportResult.data.metrics.pendingSubmissions} klaim
+                    {formatPoints(metrics.totalSubmissions)} klaim
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3.5 py-2.5">
-                  <span className="text-muted-foreground">Perlu revisi peserta</span>
+                  <span className="text-muted-foreground">Menunggu keputusan reviewer</span>
                   <span className="font-semibold tabular-nums text-foreground">
-                    {reportResult.data.metrics.revisionRequestedSubmissions} klaim
+                    {formatPoints(metrics.pendingSubmissions)} klaim
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3.5 py-2.5">
-                  <span className="text-muted-foreground">Reward ditetapkan</span>
+                  <span className="text-muted-foreground">Dikembalikan untuk revisi</span>
                   <span className="font-semibold tabular-nums text-foreground">
-                    {reportResult.data.metrics.rewardAssignments} penerima
+                    {formatPoints(metrics.revisionRequestedSubmissions)} klaim
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3.5 py-2.5">
-                  <span className="text-muted-foreground">Sudah didistribusi</span>
+                  <span className="text-muted-foreground">Reward disalurkan / ditetapkan</span>
                   <span className="font-semibold tabular-nums text-success">
-                    {reportResult.data.metrics.rewardedDelivered} selesai
+                    {metrics.rewardedDelivered} / {metrics.rewardAssignments} penerima
                   </span>
                 </div>
-                <p className="pt-1 text-xs leading-5 text-muted-foreground">
-                  Rata-rata waktu verifikasi:{' '}
-                  <strong className="text-foreground">
-                    {reportResult.data.metrics.averageTurnaroundHours !== null
-                      ? `${reportResult.data.metrics.averageTurnaroundHours} jam`
-                      : 'Belum ada keputusan selesai'}
-                  </strong>
-                </p>
               </CardContent>
             </Card>
           </div>

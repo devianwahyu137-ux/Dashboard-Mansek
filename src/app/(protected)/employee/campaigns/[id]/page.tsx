@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, CheckCircle2, Gift, Plus } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, Gift, Plus, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
@@ -9,25 +9,21 @@ import { PageHeader } from '@/components/ui/page-header';
 import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
-import {
-  getCompetitionCatalog,
-  getEmployeeCampaign,
-  getSubmissionOptions,
-} from '@/features/employee/server';
+import { isUserEligibleForCampaign } from '@/features/campaigns/contracts';
+import { getCompetitionCatalog } from '@/features/employee/server';
+import { formatCampaignStatusLabel } from '@/lib/presentation/labels';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
+import { formatPoints, unwrapRelation } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireWorkspaceAccess('/employee/campaigns');
   const { id } = await params;
-  const [campaignResult, options, catalog] = await Promise.all([
-    getEmployeeCampaign(id),
-    getSubmissionOptions(id),
-    getCompetitionCatalog(user.id),
-  ]);
+  const catalog = await getCompetitionCatalog(user.id);
+  const campaign = catalog.campaigns.find((item) => item.id === id) ?? null;
 
-  if (campaignResult.error || !campaignResult.data) {
+  if (catalog.error || !campaign) {
     return (
       <ContentContainer variant="focused" className="space-y-6">
         <PageHeader
@@ -41,15 +37,19 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
         />
         <StateBanner
           tone="denied"
-          description={campaignResult.error ?? 'Kompetisi tidak ditemukan atau di luar akses Anda.'}
+          description={catalog.error ?? 'Kompetisi tidak ditemukan atau di luar akses Anda.'}
         />
       </ContentContainer>
     );
   }
 
-  const campaign = campaignResult.data;
-  const eligible =
-    campaign.eligibility_mode === 'open_all' || catalog.enrolledCampaignIds.includes(campaign.id);
+  const campaignActivities = catalog.activities.filter((act) => act.campaign_id === campaign.id);
+  const eligible = isUserEligibleForCampaign({
+    campaign,
+    userRegionId: user.regionId,
+    enrolledCampaignIds: catalog.enrolledCampaignIds,
+    excludedCampaignIds: catalog.excludedCampaignIds,
+  });
   const campaignRewards = catalog.rewards.filter(
     (reward) => !reward.campaign_id || reward.campaign_id === campaign.id,
   );
@@ -65,13 +65,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
         ]}
         title={campaign.title}
         description={campaign.description}
-        status={
-          campaign.status === 'active'
-            ? 'Aktif'
-            : campaign.status === 'finalized'
-              ? 'Difinalisasi'
-              : 'Ditutup'
-        }
+        status={formatCampaignStatusLabel(campaign.status)}
         statusVariant={
           campaign.status === 'active'
             ? 'success'
@@ -101,20 +95,18 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="min-w-0 space-y-6">
+        <div className="order-2 min-w-0 space-y-6 lg:order-1">
           <Card>
             <CardHeader>
               <CardTitle>
-                Aktivitas &amp; Aturan per Kategori ({options.activities.length})
+                Aktivitas &amp; Aturan per Kategori ({campaignActivities.length})
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              {options.activities.length ? (
+              {campaignActivities.length ? (
                 <div className="divide-y divide-border/80">
-                  {options.activities.map((activity) => {
-                    const category = Array.isArray(activity.categories)
-                      ? activity.categories[0]
-                      : activity.categories;
+                  {campaignActivities.map((activity) => {
+                    const category = unwrapRelation(activity.categories);
                     const rule = activity.point_rules.filter((item) => item.is_active)[0];
                     const isTrading = category?.code === 'TRADING_SAHAM';
 
@@ -125,7 +117,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge variant="navy">{category?.name ?? 'Kategori'}</Badge>
                               {rule?.is_placeholder_demo ? (
-                                <Badge variant="gold">Aturan Demo</Badge>
+                                <Badge variant="gold">Contoh Aturan</Badge>
                               ) : null}
                             </div>
                             <h3 className="mt-2 text-base font-semibold text-foreground">
@@ -136,8 +128,8 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                           {rule ? (
                             <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
                               {rule.base_points === rule.max_points
-                                ? `${rule.base_points} poin`
-                                : `${rule.base_points}–${rule.max_points} poin`}
+                                ? `${formatPoints(rule.base_points)} poin`
+                                : `${formatPoints(rule.base_points)}–${formatPoints(rule.max_points)} poin`}
                             </span>
                           ) : null}
                         </div>
@@ -185,7 +177,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                 <CardTitle>Kondisi Reward Terhubung</CardTitle>
                 <Link
                   href="/employee/rewards"
-                  className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                  className="inline-flex min-h-10 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
                 >
                   Cek progres saya
                 </Link>
@@ -202,7 +194,8 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                       <p className="text-xs text-muted-foreground">{reward.description}</p>
                       {reward.min_points_required ? (
                         <p className="text-xs font-medium text-foreground tabular-nums">
-                          Target minimum: {reward.min_points_required} poin terverifikasi
+                          Target minimum: {formatPoints(reward.min_points_required)} poin
+                          terverifikasi
                         </p>
                       ) : null}
                     </div>
@@ -213,7 +206,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
           ) : null}
         </div>
 
-        <aside>
+        <aside className="order-1 lg:order-2">
           <Card>
             <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
               <CardTitle>Periode &amp; Kelayakan</CardTitle>
@@ -221,9 +214,11 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               <div className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-elevated/60 p-3">
-                <CheckCircle2
-                  className={`mt-0.5 h-4 w-4 shrink-0 ${eligible ? 'text-success' : 'text-destructive'}`}
-                />
+                {eligible ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                ) : (
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                )}
                 <div>
                   <p className="text-xs font-semibold text-foreground">
                     {eligible ? 'Anda Terdaftar Eligible' : 'Peserta Khusus Terundang'}
@@ -241,22 +236,22 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                 <p className="mt-1 flex items-center gap-1.5 font-medium text-foreground">
                   <CalendarClock className="h-3.5 w-3.5 text-brand-gold" />
                   <span>
-                    {formatJakartaDateOnly(campaign.starts_at)} –{' '}
-                    {formatJakartaDateOnly(campaign.ends_at)}
+                    {formatJakartaDateOnly(campaign.starts_at, user.preferredLocale)} –{' '}
+                    {formatJakartaDateOnly(campaign.ends_at, user.preferredLocale)}
                   </span>
                 </p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Batas Akhir Pengajuan</p>
                 <p className="mt-1 font-medium text-foreground tabular-nums">
-                  {formatJakartaDateTime(campaign.submission_deadline_at)}
+                  {formatJakartaDateTime(campaign.submission_deadline_at, user.preferredLocale)}
                 </p>
               </div>
               {campaign.review_deadline_at ? (
                 <div>
                   <p className="text-xs text-muted-foreground">Batas Akhir Peninjauan</p>
                   <p className="mt-1 text-foreground tabular-nums">
-                    {formatJakartaDateTime(campaign.review_deadline_at)}
+                    {formatJakartaDateTime(campaign.review_deadline_at, user.preferredLocale)}
                   </p>
                 </div>
               ) : null}

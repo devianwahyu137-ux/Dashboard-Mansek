@@ -97,6 +97,7 @@ export default async function ReviewerSubmissionDetailPage({
         reviewerId={reviewer.id}
         nextHref={nextHref}
         idempotencyKey={crypto.randomUUID()}
+        serverNowMs={result.serverNowMs}
       />
     </ContentContainer>
   );

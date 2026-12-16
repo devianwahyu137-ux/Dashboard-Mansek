@@ -18,10 +18,10 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       .eq('is_read', false),
     supabase
       .from('notifications')
-      .select('id, title, body, is_read, created_at')
+      .select('id, title, body, entity_type, entity_id, is_read, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
-      .limit(5),
+      .limit(10),
   ]);
 
   return (

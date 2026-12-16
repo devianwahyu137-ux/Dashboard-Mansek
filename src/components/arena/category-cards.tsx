@@ -1,6 +1,7 @@
-import { ArrowRight, CalendarCheck2, Gauge, TrendingUp } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
+import { StaticIllustration, type StaticIllustrationName } from '@/components/arena/illustrations';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,23 +20,20 @@ export interface CategoryShowcaseItem {
 
 const CATEGORY_META: Record<
   string,
-  { icon: typeof TrendingUp; accentClass: string; defaultNote: string; ctaLabel: string }
+  { illustration: StaticIllustrationName; defaultNote: string; ctaLabel: string }
 > = {
   TRADING_SAHAM: {
-    icon: TrendingUp,
-    accentClass: 'border-primary/25 bg-primary/10 text-primary dark:text-foreground',
+    illustration: 'cat-trading',
     defaultNote: 'Status bursa (Open/Closed) terpisah dari status tinjauan pengajuan.',
     ctaLabel: 'Ajukan Trading',
   },
   GENERAL_EVENT: {
-    icon: CalendarCheck2,
-    accentClass: 'border-brand-success/30 bg-success-surface text-success',
+    illustration: 'cat-event',
     defaultNote: 'Kontribusi acara, edukasi, townhall, dan program tim Area 3.',
     ctaLabel: 'Ajukan Event',
   },
   RATING_RACING: {
-    icon: Gauge,
-    accentClass: 'border-brand-gold/40 bg-accent text-accent-foreground',
+    illustration: 'cat-rating',
     defaultNote: 'Capaian peringkat layanan dan target akselerasi periode aktif.',
     ctaLabel: 'Ajukan Rating',
   },
@@ -44,20 +42,27 @@ const CATEGORY_META: Record<
 export function CompetitionCategoryGrid({
   categories,
   campaignId,
+  eligible = true,
 }: {
   categories: readonly CategoryShowcaseItem[];
   campaignId?: string;
+  eligible?: boolean;
 }) {
+  const gridColsClass =
+    categories.length === 1
+      ? 'md:grid-cols-1 max-w-xl'
+      : categories.length === 2
+        ? 'md:grid-cols-2'
+        : 'md:grid-cols-2 lg:grid-cols-3';
+
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className={cn('grid gap-4', gridColsClass)}>
       {categories.map((cat) => {
         const meta = CATEGORY_META[cat.code] ?? {
-          icon: CalendarCheck2,
-          accentClass: 'border-border bg-elevated text-foreground',
+          illustration: 'cat-event' as StaticIllustrationName,
           defaultNote: cat.description,
           ctaLabel: 'Ajukan',
         };
-        const Icon = meta.icon;
         const submitHref = campaignId
           ? `/employee/submissions/new?campaign=${campaignId}&category=${cat.id}`
           : `/employee/submissions/new?category=${cat.id}`;
@@ -67,15 +72,8 @@ export function CompetitionCategoryGrid({
             <CardContent className="flex flex-1 flex-col justify-between gap-4 pt-5">
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div
-                    className={cn(
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
-                      meta.accentClass,
-                    )}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
-                  </div>
-                  {cat.isDemo ? <Badge variant="gold">Demo</Badge> : null}
+                  <StaticIllustration name={meta.illustration} width={44} height={44} eager />
+                  {cat.isDemo ? <Badge variant="gold">Contoh Aturan</Badge> : null}
                 </div>
 
                 <div>
@@ -101,23 +99,29 @@ export function CompetitionCategoryGrid({
                 {campaignId ? (
                   <Link
                     href={`/employee/campaigns/${campaignId}`}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                    className="inline-flex min-h-10 items-center text-xs font-medium text-muted-foreground hover:text-foreground"
                   >
                     Lihat aturan
                   </Link>
                 ) : (
                   <span />
                 )}
-                <Link
-                  href={submitHref}
-                  className={buttonVariants({
-                    variant: cat.activitiesCount > 0 ? 'default' : 'outline',
-                    size: 'sm',
-                  })}
-                >
-                  <span>{meta.ctaLabel}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                {eligible && cat.activitiesCount > 0 ? (
+                  <Link
+                    href={submitHref}
+                    className={buttonVariants({
+                      variant: 'default',
+                      size: 'sm',
+                    })}
+                  >
+                    <span>{meta.ctaLabel}</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {cat.activitiesCount === 0 ? 'Belum tersedia' : 'Khusus peserta terdaftar'}
+                  </span>
+                )}
               </div>
             </CardContent>
           </Card>

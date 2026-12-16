@@ -47,10 +47,11 @@ describe('database schema, RLS, and seed static invariants', () => {
   });
 
   it('prevents password columns in public.profiles and locks public signup', () => {
-    const profilesBlock = schemaSql.slice(
-      schemaSql.indexOf('CREATE TABLE public.profiles'),
-      schemaSql.indexOf('CREATE TABLE public.roles'),
-    );
+    const startIdx = schemaSql.indexOf('CREATE TABLE IF NOT EXISTS public.profiles');
+    const endIdx = schemaSql.indexOf('CREATE TABLE IF NOT EXISTS public.roles');
+    expect(startIdx).toBeGreaterThan(-1);
+    expect(endIdx).toBeGreaterThan(startIdx);
+    const profilesBlock = schemaSql.slice(startIdx, endIdx);
     expect(profilesBlock.toLowerCase()).not.toContain('password');
     expect(configToml).toMatch(/enable_signup\s*=\s*false/);
     expect(configToml).toMatch(/enable_anonymous_sign_ins\s*=\s*false/);
@@ -170,5 +171,35 @@ describe('database schema, RLS, and seed static invariants', () => {
     expect(sprint05).toContain(
       'Activity and point rule cannot be altered during submission revision',
     );
+  });
+
+  it('defines V2.1 Sprint 01 role-swap, snapshot immutability, atomic RPC, and reward rank hardening', () => {
+    const v21 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612160001_v21_sprint01_hardening.sql'),
+      'utf8',
+    );
+    expect(v21).toContain('Administrators cannot revoke or reassign their own ADMIN role.');
+    expect(v21).toContain('CREATE OR REPLACE FUNCTION public.create_activity_with_rule');
+    expect(v21).toContain('CREATE OR REPLACE FUNCTION public.create_point_rule_version');
+    expect(v21).toContain('Finalized or archived campaign leaderboard snapshots are immutable.');
+    expect(v21).toContain(
+      'Administrators cannot update fulfillment status of their own reward awards.',
+    );
+    expect(v21).not.toContain("current_setting('app.rpc_context', true) = 'area3_trusted_rpc'\n");
+  });
+
+  it('defines V2.1 Sprint 03 reviewer direct-UPDATE lock, WIB window, and finalized immutability guards', () => {
+    const v21s3 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612160002_v21_sprint03_finalization.sql'),
+      'utf8',
+    );
+    expect(v21s3).toContain(
+      'Only submission owners may directly modify their pending submissions.',
+    );
+    expect(v21s3).toContain('Activity occurrence date (%) cannot be in the future (WIB).');
+    expect(v21s3).toContain('v_reward.max_rank_required IS NOT NULL');
+    expect(v21s3).toContain('Cannot move activities out of a % campaign.');
+    expect(v21s3).toContain('point_ledger.region_id');
+    expect(v21s3).toContain('reward_awards.region_id');
   });
 });

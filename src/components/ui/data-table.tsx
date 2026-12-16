@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export interface DataTableColumn<T> {
@@ -16,6 +18,8 @@ interface DataTableProps<T> {
   columns: readonly DataTableColumn<T>[];
   renderMobileCard: (row: T) => ReactNode;
   caption?: string;
+  minWidthClassName?: string;
+  emptyState?: ReactNode;
 }
 
 export function DataTable<T>({
@@ -24,7 +28,13 @@ export function DataTable<T>({
   columns,
   renderMobileCard,
   caption,
+  minWidthClassName = 'min-w-[540px]',
+  emptyState,
 }: DataTableProps<T>) {
+  if (rows.length === 0 && emptyState) {
+    return <div>{emptyState}</div>;
+  }
+
   return (
     <div>
       {/* Mobile / Narrow Card Stack (< md) */}
@@ -38,7 +48,7 @@ export function DataTable<T>({
 
       {/* Desktop / Tablet Structured Table (>= md) */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[680px] border-collapse text-sm">
+        <table className={cn('w-full border-collapse text-sm', minWidthClassName)}>
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <thead>
             <tr className="border-b border-border bg-elevated/60 text-left text-xs font-medium text-muted-foreground">
@@ -77,6 +87,52 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+export function TablePagination({
+  page,
+  totalPages,
+  prevHref,
+  nextHref,
+  summaryText,
+}: {
+  page: number;
+  totalPages: number;
+  prevHref: string;
+  nextHref: string;
+  summaryText?: string;
+}) {
+  if (totalPages <= 1 && !summaryText) return null;
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-border/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {summaryText ?? `Halaman ${page} dari ${totalPages}`}
+      </p>
+      {totalPages > 1 ? (
+        <div className="flex items-center gap-2">
+          {page > 1 ? (
+            <Link href={prevHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Sebelumnya
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-10 items-center rounded-lg border border-border/60 px-3 text-xs text-muted-foreground/60">
+              Sebelumnya
+            </span>
+          )}
+          {page < totalPages ? (
+            <Link href={nextHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Berikutnya
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-10 items-center rounded-lg border border-border/60 px-3 text-xs text-muted-foreground/60">
+              Berikutnya
+            </span>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

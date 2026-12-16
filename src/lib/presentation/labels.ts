@@ -4,6 +4,9 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'submission.approved': 'Pengajuan disetujui & poin dicatat',
   'submission.rejected': 'Pengajuan ditolak',
   'submission.revision_requested': 'Permintaan revisi pengajuan',
+  'submission.review.approved': 'Pengajuan disetujui & poin dicatat',
+  'submission.review.rejected': 'Pengajuan ditolak',
+  'submission.review.revision_requested': 'Permintaan revisi pengajuan',
   'submission.submitted': 'Pengajuan baru dikirim',
   'submission.resubmitted': 'Pengajuan revisi dikirim ulang',
   'submission.withdrawn': 'Pengajuan dibatalkan peserta',
@@ -21,6 +24,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'user_role.revoked': 'Peran akses dinonaktifkan',
   'ledger.admin_adjustment': 'Penyesuaian saldo poin tercatat',
   'ledger.reversal': 'Pembatalan kompensasi entri poin',
+  'ledger.reversed': 'Pembatalan kompensasi entri poin',
+  'seed.initialized': 'Inisialisasi data demonstrasi',
   'reward.created': 'Program reward baru ditambahkan',
   'reward.updated': 'Pengaturan reward katalog diperbarui',
   'reward.assigned': 'Reward ditetapkan ke peserta',
@@ -34,8 +39,8 @@ const RULE_TYPE_LABELS: Record<string, string> = {
   milestone: 'Pencapaian Milestone',
   authorized_bonus: 'Bonus Terotorisasi',
   authorized_penalty: 'Pengurangan Terotorisasi',
-  tiered_placeholder: 'Target Bertingkat (Demo)',
-  manual_bounded: 'Terbatas Terkonfigurasi (Demo)',
+  tiered_placeholder: 'Target Bertingkat',
+  manual_bounded: 'Terbatas Terkonfigurasi',
 };
 
 const ROUNDING_LABELS: Record<string, string> = {
@@ -47,8 +52,8 @@ const ROUNDING_LABELS: Record<string, string> = {
 const REWARD_TYPE_LABELS: Record<string, string> = {
   recognition: 'Penghargaan / Sertifikat',
   tier_badge: 'Lencana Pencapaian',
-  merchandise_placeholder: 'Apresiasi Merchandise (Demo)',
-  incentive_placeholder: 'Insentif Program (Demo)',
+  merchandise_placeholder: 'Apresiasi Merchandise Internal',
+  incentive_placeholder: 'Insentif Program Internal',
 };
 
 const ELIGIBILITY_MODE_LABELS: Record<string, string> = {

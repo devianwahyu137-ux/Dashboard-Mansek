@@ -63,10 +63,16 @@ export async function getReportingData(rawFilters: ReportingFilters) {
   }
 
   const filters = parsed.data;
+  if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) {
+    return {
+      error: 'Tanggal mulai tidak boleh lebih lambat dari tanggal akhir.',
+      data: null,
+    };
+  }
   const fromUtcIso = filters.dateFrom
     ? safeJakartaDateToUtcIso(filters.dateFrom, '00:00:00')
     : null;
-  const toUtcIso = filters.dateTo ? safeJakartaDateToUtcIso(filters.dateTo, '23:59:59') : null;
+  const toUtcIso = filters.dateTo ? safeJakartaDateToUtcIso(filters.dateTo, '23:59:59.999') : null;
   if ((filters.dateFrom && !fromUtcIso) || (filters.dateTo && !toUtcIso)) {
     return { error: 'Rentang tanggal laporan tidak valid.', data: null };
   }
@@ -83,6 +89,7 @@ export async function getReportingData(rawFilters: ReportingFilters) {
     .select(
       `id,campaign_id,activity_id,user_id,region_id,title,claimed_points,awarded_points,status,submitted_at,reviewed_at,${activityJoin},campaigns(title),regions(name)`,
     )
+    .neq('status', 'draft')
     .order('submitted_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(1000);
@@ -168,7 +175,7 @@ export async function getReportingData(rawFilters: ReportingFilters) {
     profilesRes.error?.message;
 
   if (queryError) {
-    return { error: queryError, data: null };
+    return { error: 'Data laporan tidak dapat dimuat saat ini.', data: null };
   }
 
   const campaignOptions = campaignsRes.data ?? [];

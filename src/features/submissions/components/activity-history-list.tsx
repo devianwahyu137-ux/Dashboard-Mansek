@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import type { SubmissionRow } from '@/features/employee/server';
 import { WithdrawButton } from '@/features/submissions/components/withdraw-button';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
-import { cn } from '@/lib/utils';
+import { cn, formatPoints, unwrapRelation } from '@/lib/utils';
 
 function getPointPresentation(sub: SubmissionRow): {
   label: string;
@@ -21,7 +21,7 @@ function getPointPresentation(sub: SubmissionRow): {
 } {
   if (sub.status === 'approved') {
     return {
-      label: `+${sub.awarded_points} poin diperoleh`,
+      label: `+${formatPoints(sub.awarded_points)} poin diperoleh`,
       sublabel: 'Resmi masuk klasemen',
       toneClass: 'text-success',
     };
@@ -34,29 +34,34 @@ function getPointPresentation(sub: SubmissionRow): {
     };
   }
   return {
-    label: `Estimasi ${sub.claimed_points} poin`,
+    label: `Estimasi ${formatPoints(sub.claimed_points)} poin`,
     sublabel: sub.status === 'revision_requested' ? 'Perlu diperbaiki' : 'Menunggu verifikasi',
     toneClass: 'text-foreground',
   };
 }
 
 function resolveRelations(sub: SubmissionRow) {
-  const campaign = Array.isArray(sub.campaigns) ? sub.campaigns[0] : sub.campaigns;
-  const activity = Array.isArray(sub.activities) ? sub.activities[0] : sub.activities;
-  const category = !activity
-    ? null
-    : Array.isArray(activity.categories)
-      ? activity.categories[0]
-      : activity.categories;
-  const latestNote =
-    [...(sub.submission_reviews ?? [])]
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .find((item) => item.notes)?.notes ?? null;
-  return { campaign, activity, category, latestNote };
+  const campaign = unwrapRelation(sub.campaigns);
+  const activity = unwrapRelation(sub.activities);
+  const category = activity ? unwrapRelation(activity.categories) : undefined;
+  const sortedReviews = [...(sub.submission_reviews ?? [])].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  );
+  const latestNote = sortedReviews.find((item) => item.notes)?.notes ?? null;
+  return { campaign, activity, category, sortedReviews, latestNote };
 }
 
-export function ActivityHistoryList({ submissions }: { submissions: readonly SubmissionRow[] }) {
-  const [selected, setSelected] = useState<SubmissionRow | null>(null);
+export function ActivityHistoryList({
+  submissions,
+  highlightId,
+  locale = 'id-ID',
+}: {
+  submissions: readonly SubmissionRow[];
+  highlightId?: string;
+  locale?: 'id-ID' | 'en-US';
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = selectedId ? (submissions.find((item) => item.id === selectedId) ?? null) : null;
 
   const selectedRel = selected ? resolveRelations(selected) : null;
   const canWithdrawSelected = Boolean(
@@ -71,13 +76,15 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
             const { campaign, category, latestNote } = resolveRelations(submission);
             const points = getPointPresentation(submission);
             const needsRevision = submission.status === 'revision_requested';
+            const isHighlighted = highlightId === submission.id;
 
             return (
               <div
                 key={submission.id}
                 className={cn(
-                  'flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-muted/30',
+                  'flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/30 sm:px-5',
                   needsRevision && 'border-l-[3px] border-l-brand-gold bg-accent/25',
+                  isHighlighted && !needsRevision && 'bg-primary/5',
                 )}
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -85,7 +92,7 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/employee/submissions/${submission.id}`}
-                        className="truncate text-sm font-semibold text-foreground hover:underline"
+                        className="min-w-0 max-w-full truncate text-sm font-semibold text-foreground hover:underline"
                       >
                         {submission.title}
                       </Link>
@@ -93,7 +100,7 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
                       {campaign?.title ?? 'Kompetisi'} · {category?.name ?? 'Kategori'} ·{' '}
-                      {formatJakartaDateOnly(submission.occurred_at)}
+                      {formatJakartaDateOnly(submission.occurred_at, locale)}
                     </p>
                   </div>
 
@@ -120,7 +127,7 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => setSelected(submission)}
+                        onClick={() => setSelectedId(submission.id)}
                         aria-label={`Lihat ringkas ${submission.title}`}
                       >
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -155,8 +162,8 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
         </CardContent>
       </Card>
 
-      {/* Accessible Slide-Over Detail Sheet (Desktop & Mobile Quick Inspection) */}
-      <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
+      {/* Accessible Slide-Over Detail Sheet */}
+      <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelectedId(null)}>
         <SheetContent side="right" showCloseButton className="w-full max-w-md overflow-y-auto p-0">
           {selected && selectedRel ? (
             <div className="flex h-full flex-col justify-between">
@@ -202,7 +209,7 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                   <div>
                     <p className="text-xs text-muted-foreground">Estimasi Awal</p>
                     <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
-                      {selected.claimed_points} poin
+                      {formatPoints(selected.claimed_points)} poin
                     </p>
                   </div>
                   <div>
@@ -216,18 +223,20 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                       )}
                     >
                       {selected.status === 'approved'
-                        ? `+${selected.awarded_points} poin`
+                        ? `+${formatPoints(selected.awarded_points)} poin`
                         : '0 poin'}
                     </p>
                   </div>
                   <div className="col-span-2 border-t border-border/70 pt-3">
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <CalendarClock className="h-3.5 w-3.5 text-brand-gold" />
-                      <span>Tanggal aktivitas: {formatJakartaDateOnly(selected.occurred_at)}</span>
+                      <span>
+                        Tanggal aktivitas: {formatJakartaDateOnly(selected.occurred_at, locale)}
+                      </span>
                     </p>
                     {selected.submitted_at ? (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Dikirim pada: {formatJakartaDateTime(selected.submitted_at)}
+                        Dikirim pada: {formatJakartaDateTime(selected.submitted_at, locale)}
                       </p>
                     ) : null}
                   </div>
@@ -240,20 +249,27 @@ export function ActivityHistoryList({ submissions }: { submissions: readonly Sub
                   </p>
                 </div>
 
-                {selected.submission_reviews.length > 0 ? (
+                {selectedRel.sortedReviews.length > 0 ? (
                   <div className="space-y-2">
                     <p className="text-xs font-medium text-muted-foreground">Riwayat Tinjauan</p>
                     <div className="space-y-2">
-                      {selected.submission_reviews.map((rev, idx) => (
+                      {selectedRel.sortedReviews.map((rev, idx) => (
                         <div
                           key={`${rev.created_at}-${idx}`}
                           className="rounded-lg border border-border p-3 text-xs space-y-1.5"
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <StatusBadge status={rev.decision} />
-                            <span className="text-muted-foreground">
-                              {formatJakartaDateTime(rev.created_at)}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              {typeof rev.points_decided === 'number' && rev.points_decided > 0 ? (
+                                <span className="font-semibold text-success tabular-nums">
+                                  +{formatPoints(rev.points_decided)} poin
+                                </span>
+                              ) : null}
+                              <span className="text-muted-foreground tabular-nums">
+                                {formatJakartaDateTime(rev.created_at, locale)}
+                              </span>
+                            </div>
                           </div>
                           {rev.notes ? (
                             <p className="text-muted-foreground leading-5">{rev.notes}</p>

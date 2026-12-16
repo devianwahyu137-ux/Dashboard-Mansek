@@ -1,7 +1,19 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
+import { StaticIllustration } from '@/components/arena/illustrations';
+import { formatPoints } from '@/lib/utils';
 
 export interface ComparisonDatum {
   name: string;
@@ -31,11 +43,13 @@ export function ComparisonBarChart({
     () => false,
   );
   const hasNonZero = data.some((item) => item.points !== 0);
+  const hasNegative = data.some((item) => item.points < 0);
 
   if (!data.length || !hasNonZero) {
     return (
-      <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border bg-elevated/40 px-4 text-center text-sm text-muted-foreground">
-        {emptyMessage}
+      <div className="flex h-52 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-elevated/40 px-4 text-center text-sm text-muted-foreground">
+        <StaticIllustration name="empty-chart" width={96} height={64} />
+        <p className="max-w-xs text-xs leading-5">{emptyMessage}</p>
       </div>
     );
   }
@@ -49,13 +63,13 @@ export function ComparisonBarChart({
 
   return (
     <div className="space-y-4">
-      <div className="h-52 w-full min-w-0" role="img" aria-label={title}>
+      <div className="h-56 w-full min-w-0" role="img" aria-label={title}>
         {isMounted ? (
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart
               data={[...data]}
-              margin={{ top: 8, right: 8, left: -16, bottom: 2 }}
-              barCategoryGap="26%"
+              margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
+              barCategoryGap="24%"
             >
               <CartesianGrid
                 strokeDasharray="3 3"
@@ -65,16 +79,24 @@ export function ComparisonBarChart({
               />
               <XAxis
                 dataKey="name"
-                tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                interval={0}
+                tickMargin={6}
+                tickFormatter={(value: string) =>
+                  value.length > 11 ? `${value.slice(0, 10)}…` : value
+                }
+                tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
                 axisLine={{ stroke: 'var(--border)' }}
                 tickLine={false}
               />
               <YAxis
+                width={48}
                 tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                tickFormatter={(value: number) => formatPoints(value)}
                 axisLine={false}
                 tickLine={false}
                 allowDecimals={false}
               />
+              {hasNegative ? <ReferenceLine y={0} stroke="var(--border)" /> : null}
               <Tooltip
                 cursor={{ fill: 'var(--muted)', opacity: 0.45 }}
                 contentStyle={{
@@ -85,7 +107,10 @@ export function ComparisonBarChart({
                   boxShadow: 'var(--surface-shadow-md)',
                   color: 'var(--popover-foreground)',
                 }}
-                formatter={(value) => [`${Number(value ?? 0)} poin`, 'Poin Terverifikasi']}
+                formatter={(value) => [
+                  `${formatPoints(Number(value ?? 0))} poin`,
+                  'Poin Terverifikasi',
+                ]}
               />
               <Bar
                 dataKey="points"
@@ -106,11 +131,11 @@ export function ComparisonBarChart({
         {data.map((row) => (
           <div
             key={row.name}
-            className="flex min-w-[145px] flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-elevated/60 px-3 py-2 text-xs"
+            className="flex min-w-[168px] flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-elevated/60 px-3 py-2 text-xs"
           >
             <span className="font-medium text-muted-foreground">{row.name}</span>
             <span className="shrink-0 font-semibold tabular-nums text-foreground">
-              {row.points} poin
+              {formatPoints(row.points)} poin
             </span>
           </div>
         ))}
@@ -130,7 +155,7 @@ export function ComparisonBarChart({
             {data.map((row) => (
               <tr key={row.name}>
                 <td>{row.name}</td>
-                <td>{row.points}</td>
+                <td>{formatPoints(row.points)}</td>
               </tr>
             ))}
           </tbody>

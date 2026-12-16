@@ -65,11 +65,11 @@ interface DemoTemplate {
 const DEMO_TEMPLATES: readonly DemoTemplate[] = [
   {
     key: 'general',
-    label: 'Template Demo: General Event',
+    label: 'Contoh: General Event',
     categoryKeyword: 'GENERAL',
     name: 'Partisipasi Event / Edukasi Area 3',
-    description: 'Kehadiran atau kontribusi aktif pada acara internal Area 3 (aturan contoh demo).',
-    ruleName: 'Skor Tetap Kehadiran Event (Demo)',
+    description: 'Kehadiran atau kontribusi aktif pada acara internal Area 3.',
+    ruleName: 'Skor Tetap Kehadiran Event',
     ruleType: 'fixed',
     basePoints: 50,
     maxPoints: 50,
@@ -80,12 +80,12 @@ const DEMO_TEMPLATES: readonly DemoTemplate[] = [
   },
   {
     key: 'trading',
-    label: 'Template Demo: Trading Saham',
+    label: 'Contoh: Trading Saham',
     categoryKeyword: 'TRADING',
-    name: 'Pencapaian Aktivitas Trading Area 3 (Demo)',
+    name: 'Pencapaian Aktivitas Trading Area 3',
     description:
-      'Klaim unit pencapaian trading untuk simulasi demo — bukan kebijakan atau rumus resmi perusahaan.',
-    ruleName: 'Skor Kuantitas Trading (Demo)',
+      'Klaim unit pencapaian trading dengan skema poin per kuantitas (sesuai aturan kompetisi).',
+    ruleName: 'Skor Kuantitas Trading',
     ruleType: 'points_per_quantity',
     basePoints: 10,
     maxPoints: 250,
@@ -96,12 +96,11 @@ const DEMO_TEMPLATES: readonly DemoTemplate[] = [
   },
   {
     key: 'rating',
-    label: 'Template Demo: Rating Racing',
+    label: 'Contoh: Rating Racing',
     categoryKeyword: 'RATING',
-    name: 'Sprint Rating Layanan Cabang (Demo)',
-    description:
-      'Penghargaan bertingkat berdasarkan pencapaian skor/unit rating periode berjalan (aturan contoh demo).',
-    ruleName: 'Tier Pencapaian Rating (Demo)',
+    name: 'Sprint Rating Layanan Cabang',
+    description: 'Penghargaan bertingkat berdasarkan pencapaian skor atau rating periode berjalan.',
+    ruleName: 'Tier Pencapaian Rating',
     ruleType: 'threshold',
     basePoints: 0,
     maxPoints: 150,
@@ -218,6 +217,7 @@ export function CreateCampaignForm() {
             onChange={(e) => {
               const nextEnd = e.target.value;
               setEndsAt(nextEnd);
+              if (subDeadline > nextEnd) setSubDeadline(nextEnd);
               if (revDeadline < nextEnd) setRevDeadline(nextEnd);
             }}
             required
@@ -454,7 +454,13 @@ export function CampaignPreviewAndStatusControls({
   activitySummary: Array<{ name: string; categoryName: string; ruleSummary: string }>;
 }) {
   const [state, action, pending] = useActionState<GovernanceActionState, FormData>(
-    updateCampaignStatusAction,
+    async (prev, formData) => {
+      try {
+        return await updateCampaignStatusAction(prev, formData);
+      } finally {
+        setConfirmStatus(null);
+      }
+    },
     { ok: true },
   );
   const [confirmStatus, setConfirmStatus] = useState<string | null>(null);
@@ -611,7 +617,9 @@ export function CampaignPreviewAndStatusControls({
           }
           description={
             confirmStatus === 'active'
-              ? 'Peserta yang memenuhi syarat akan langsung melihat kompetisi ini pada Beranda dan dapat mengirim klaim. Pengaturan dasar tidak dapat diubah setelah aktif.'
+              ? activitySummary.length === 0
+                ? 'PERHATIAN: Kompetisi ini belum memiliki aktivitas terdaftar. Peserta belum dapat mengajukan klaim sampai Anda menambahkan aktivitas. Yakin ingin mengaktifkan sekarang?'
+                : 'Peserta yang memenuhi syarat akan langsung melihat kompetisi ini pada Beranda dan dapat mengirim klaim. Pengaturan dasar tidak dapat diubah setelah aktif.'
               : confirmStatus === 'finalized'
                 ? 'Peringkat Master, Wilayah, dan Kategori akan dibekukan sebagai arsip hasil final resmi. Status difinalisasi tidak dapat dikembalikan.'
                 : confirmStatus === 'archived'
@@ -621,12 +629,13 @@ export function CampaignPreviewAndStatusControls({
           confirmLabel="Ya, Lanjutkan"
           destructive={confirmStatus === 'archived'}
           pending={pending}
-          onCancel={() => setConfirmStatus(null)}
+          onCancel={() => {
+            if (!pending) setConfirmStatus(null);
+          }}
           onConfirm={() => {
             if (statusInputRef.current) {
               statusInputRef.current.value = confirmStatus;
             }
-            setConfirmStatus(null);
             formRef.current?.requestSubmit();
           }}
         />
@@ -866,7 +875,16 @@ export function CreateActivityRuleForm({
               const nextRuleType = e.target.value as
                 'fixed' | 'points_per_quantity' | 'threshold' | 'milestone' | 'authorized_bonus';
               setRuleType(nextRuleType);
-              if (nextRuleType !== 'fixed' && maxClaimQuantity === '1') {
+              if (nextRuleType === 'fixed') {
+                setMaxPoints(basePoints);
+                setMaxClaimQuantity('');
+              } else if (
+                nextRuleType !== 'threshold' &&
+                nextRuleType !== 'milestone' &&
+                maxClaimQuantity === '10'
+              ) {
+                setMaxClaimQuantity('');
+              } else if (maxClaimQuantity === '1') {
                 setMaxClaimQuantity('');
               }
             }}
@@ -879,9 +897,11 @@ export function CreateActivityRuleForm({
           </Select>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className={ruleType === 'fixed' ? 'space-y-1.5' : 'grid grid-cols-2 gap-3'}>
           <div className="space-y-1.5">
-            <Label htmlFor="act-basePoints">Poin Dasar</Label>
+            <Label htmlFor="act-basePoints">
+              {ruleType === 'fixed' ? 'Poin Tetap per Klaim' : 'Poin Dasar'}
+            </Label>
             <Input
               id="act-basePoints"
               name="basePoints"
@@ -891,24 +911,38 @@ export function CreateActivityRuleForm({
               onChange={(e) => {
                 const nextBase = Number(e.target.value) || 0;
                 setBasePoints(nextBase);
-                if (maxPoints < nextBase) setMaxPoints(nextBase);
+                if (ruleType === 'fixed' || maxPoints < nextBase) setMaxPoints(nextBase);
               }}
               required
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="act-maxPoints">Poin Maksimal</Label>
-            <Input
-              id="act-maxPoints"
-              name="maxPoints"
-              type="number"
-              min={basePoints}
-              value={maxPoints}
-              onChange={(e) => setMaxPoints(Number(e.target.value) || 0)}
-              required
-            />
-          </div>
+          {ruleType === 'fixed' ? (
+            <input type="hidden" name="maxPoints" value={basePoints} />
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="act-maxPoints">Poin Maksimal</Label>
+              <Input
+                id="act-maxPoints"
+                name="maxPoints"
+                type="number"
+                min={basePoints}
+                value={maxPoints}
+                onChange={(e) => setMaxPoints(Number(e.target.value) || 0)}
+                required
+              />
+            </div>
+          )}
         </div>
+
+        <label className="flex min-h-10 items-center gap-2 text-xs text-foreground sm:col-span-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={requiresAttachment}
+            onChange={(e) => setRequiresAttachment(e.target.checked)}
+            className="h-4 w-4 rounded border-input"
+          />
+          <span>Wajibkan peserta mengisi referensi bukti saat mengajukan aktivitas ini</span>
+        </label>
 
         {ruleType === 'points_per_quantity' ? (
           <div className="space-y-1.5 sm:col-span-2">
@@ -917,8 +951,8 @@ export function CreateActivityRuleForm({
               id="act-pointsPerUnit"
               name="pointsPerUnit"
               type="number"
-              min="0.5"
-              step="0.5"
+              min="0.01"
+              step="any"
               value={pointsPerUnit}
               onChange={(e) => setPointsPerUnit(Number(e.target.value) || 0)}
               required
@@ -963,8 +997,8 @@ export function CreateActivityRuleForm({
                     <Input
                       id={`act-tier-threshold-${idx}`}
                       type="number"
-                      min="1"
-                      step="0.5"
+                      min="0.01"
+                      step="any"
                       value={tier.threshold}
                       onChange={(e) =>
                         setMilestones((prev) =>
@@ -1104,16 +1138,6 @@ export function CreateActivityRuleForm({
                 placeholder={`Otomatis: ${effectiveCode}`}
               />
             </div>
-
-            <label className="flex items-center gap-2 text-xs text-foreground sm:col-span-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requiresAttachment}
-                onChange={(e) => setRequiresAttachment(e.target.checked)}
-                className="h-4 w-4 rounded border-input"
-              />
-              <span>Tandai referensi bukti sebagai sangat dianjurkan / wajib pada pengajuan</span>
-            </label>
           </div>
         ) : null}
       </div>
@@ -1347,9 +1371,10 @@ export function ActivityRuleRowActions({
                   id={`ver-ppu-${activityId}`}
                   name="pointsPerUnit"
                   type="number"
-                  min="0.5"
-                  step="0.5"
+                  min="0.01"
+                  step="any"
                   defaultValue={Number(latestRule?.rule_config?.points_per_unit ?? 10)}
+                  required
                 />
               </div>
             ) : null}
@@ -1383,8 +1408,8 @@ export function ActivityRuleRowActions({
                       <Input
                         id={`ver-tier-th-${activityId}-${idx}`}
                         type="number"
-                        min="1"
-                        step="0.5"
+                        min="0.01"
+                        step="any"
                         value={tier.threshold}
                         onChange={(e) =>
                           setVerMilestones((prev) =>

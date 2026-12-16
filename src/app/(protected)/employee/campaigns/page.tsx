@@ -1,10 +1,15 @@
-import { ArrowRight, CalendarClock, CheckCircle2, ClipboardCheck, Gift, Plus } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  Gift,
+  Plus,
+  ShieldAlert,
+} from 'lucide-react';
 import Link from 'next/link';
 
-import {
-  type CategoryShowcaseItem,
-  CompetitionCategoryGrid,
-} from '@/components/arena/category-cards';
+import { CompetitionCategoryGrid } from '@/components/arena/category-cards';
 import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -17,26 +22,49 @@ import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import {
+  buildCategoryShowcase,
+  isUserEligibleForCampaign,
+  resolveCampaignRewardSummary,
+} from '@/features/campaigns/contracts';
+import {
   type CampaignRow,
   getCompetitionCatalog,
   getEmployeeVerifiedBalance,
 } from '@/features/employee/server';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
+import { cn, formatPoints } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
 function CampaignArchiveGrid({
   campaigns,
+  userRegionId,
   enrolledIds,
+  excludedIds,
+  locale,
 }: {
   campaigns: readonly CampaignRow[];
+  userRegionId: string | null;
   enrolledIds: readonly string[];
+  excludedIds: readonly string[];
+  locale: 'id-ID' | 'en-US';
 }) {
+  const gridColsClass =
+    campaigns.length === 1
+      ? 'md:grid-cols-1 max-w-xl'
+      : campaigns.length === 2
+        ? 'md:grid-cols-2'
+        : 'md:grid-cols-2 xl:grid-cols-3';
+
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className={cn('grid gap-4', gridColsClass)}>
       {campaigns.map((campaign) => {
-        const eligible =
-          campaign.eligibility_mode === 'open_all' || enrolledIds.includes(campaign.id);
+        const eligible = isUserEligibleForCampaign({
+          campaign,
+          userRegionId,
+          enrolledCampaignIds: enrolledIds,
+          excludedCampaignIds: excludedIds,
+        });
         return (
           <Card
             key={campaign.id}
@@ -58,13 +86,20 @@ function CampaignArchiveGrid({
                   <p className="flex items-center gap-1.5 font-medium text-foreground">
                     <CalendarClock className="h-3.5 w-3.5 shrink-0 text-brand-gold" />
                     <span>
-                      {formatJakartaDateOnly(campaign.starts_at)} –{' '}
-                      {formatJakartaDateOnly(campaign.ends_at)}
+                      {formatJakartaDateOnly(campaign.starts_at, locale)} –{' '}
+                      {formatJakartaDateOnly(campaign.ends_at, locale)}
                     </span>
                   </p>
-                  <p>Batas pengajuan: {formatJakartaDateTime(campaign.submission_deadline_at)}</p>
+                  <p>
+                    Batas pengajuan:{' '}
+                    {formatJakartaDateTime(campaign.submission_deadline_at, locale)}
+                  </p>
                   <p className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                    {eligible ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                    ) : (
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    )}
                     <span>{eligible ? 'Anda memenuhi syarat peserta' : 'Peserta khusus'}</span>
                   </p>
                 </div>
@@ -116,49 +151,28 @@ export default async function CampaignsPage() {
   const featuredCampaign = activeRunning[0] ?? catalog.campaigns[0];
   const isFeaturedEligible = Boolean(
     featuredCampaign &&
-    (featuredCampaign.eligibility_mode === 'open_all' ||
-      catalog.enrolledCampaignIds.includes(featuredCampaign.id)),
+    isUserEligibleForCampaign({
+      campaign: featuredCampaign,
+      userRegionId: user.regionId,
+      enrolledCampaignIds: catalog.enrolledCampaignIds,
+      excludedCampaignIds: catalog.excludedCampaignIds,
+    }),
   );
   const verifiedPoints = featuredCampaign
     ? (balanceResult.byCampaign[featuredCampaign.id] ?? 0)
     : balanceResult.totalPoints;
 
-  const featuredRewards = featuredCampaign
-    ? catalog.rewards.filter(
-        (reward) => !reward.campaign_id || reward.campaign_id === featuredCampaign.id,
-      )
-    : [];
-  const nextReward = featuredRewards.find(
-    (reward) => (reward.min_points_required ?? 0) > verifiedPoints,
+  const rewardSummary = resolveCampaignRewardSummary(
+    catalog.rewards,
+    featuredCampaign?.id,
+    verifiedPoints,
   );
-  const rewardTarget =
-    nextReward?.min_points_required ?? featuredRewards[0]?.min_points_required ?? 100;
+  const rewardTarget = rewardSummary.targetPoints > 0 ? rewardSummary.targetPoints : null;
 
-  const categoryCards: CategoryShowcaseItem[] = catalog.categories.map((cat) => {
-    const acts = catalog.activities.filter(
-      (a) =>
-        a.category_id === cat.id && (!featuredCampaign || a.campaign_id === featuredCampaign.id),
-    );
-    const rules = acts
-      .map((a) => a.point_rules[0])
-      .filter((r): r is NonNullable<typeof r> => Boolean(r));
-    const minP = rules.length ? Math.min(...rules.map((r) => r.base_points)) : 0;
-    const maxP = rules.length ? Math.max(...rules.map((r) => r.max_points)) : 0;
-    return {
-      id: cat.id,
-      code: cat.code,
-      name: cat.name,
-      description: cat.description,
-      activitiesCount: acts.length,
-      pointsRangeLabel:
-        rules.length === 0
-          ? 'Belum diatur'
-          : minP === maxP
-            ? `${minP} poin`
-            : `${minP}–${maxP} poin`,
-      contextNote: cat.description,
-      isDemo: rules.some((r) => r.is_placeholder_demo),
-    };
+  const categoryCards = buildCategoryShowcase({
+    categories: catalog.categories,
+    activities: catalog.activities,
+    campaignId: featuredCampaign?.id,
   });
 
   const isSingleFeaturedActive =
@@ -172,7 +186,7 @@ export default async function CampaignsPage() {
         title="Kompetisi AREA 3"
         description="Jelajahi kompetisi berjalan, kategori pencapaian yang tersedia, ketentuan kelayakan, serta target reward aktif."
         actions={
-          featuredCampaign?.status === 'active' && isFeaturedEligible ? (
+          !isSingleFeaturedActive && featuredCampaign?.status === 'active' && isFeaturedEligible ? (
             <Link
               href={`/employee/submissions/new?campaign=${featuredCampaign.id}`}
               className={buttonVariants({ size: 'lg' })}
@@ -191,27 +205,32 @@ export default async function CampaignsPage() {
       {catalog.campaigns.length === 0 ? (
         <EmptyState
           icon={ClipboardCheck}
+          illustration="empty-competitions"
           title="Belum ada kompetisi tersedia"
           description="Kompetisi aktif maupun arsip akan tampil setelah diumumkan oleh administrator."
         />
       ) : (
         <div className="space-y-8">
-          {/* Featured Single Active Competition Experience OR Running Group */}
           {isSingleFeaturedActive && featuredCampaign ? (
             <>
               <FeaturedCampaignHero
                 campaignId={featuredCampaign.id}
                 title={featuredCampaign.title}
                 description={featuredCampaign.description}
-                periodLabel={`${formatJakartaDateOnly(featuredCampaign.starts_at)} – ${formatJakartaDateOnly(featuredCampaign.ends_at)}`}
-                deadlineLabel={formatJakartaDateTime(featuredCampaign.submission_deadline_at)}
+                periodLabel={`${formatJakartaDateOnly(featuredCampaign.starts_at, user.preferredLocale)} – ${formatJakartaDateOnly(featuredCampaign.ends_at, user.preferredLocale)}`}
+                deadlineLabel={formatJakartaDateTime(
+                  featuredCampaign.submission_deadline_at,
+                  user.preferredLocale,
+                )}
                 isDemo={featuredCampaign.is_placeholder_demo}
                 verifiedPoints={verifiedPoints}
                 targetPoints={rewardTarget}
                 targetLabel={
-                  nextReward
-                    ? `Target Reward: ${nextReward.title}`
-                    : 'Progres Target Reward Kompetisi'
+                  rewardSummary.nextReward
+                    ? `Target Reward: ${rewardSummary.nextReward.title}`
+                    : rewardSummary.targetReward
+                      ? `Target Reward: ${rewardSummary.targetReward.title}`
+                      : 'Kualifikasi Kompetisi Aktif'
                 }
                 categories={categoryCards.map((c) => c.name)}
               />
@@ -224,10 +243,11 @@ export default async function CampaignsPage() {
                 <CompetitionCategoryGrid
                   categories={categoryCards}
                   campaignId={featuredCampaign.id}
+                  eligible={isFeaturedEligible}
                 />
               </section>
 
-              {featuredRewards.length > 0 ? (
+              {rewardSummary.scopedRewards.length > 0 ? (
                 <section aria-label="Ketentuan reward kompetisi" className="space-y-3.5">
                   <SectionHeader
                     title="Ketentuan Reward Kompetisi"
@@ -235,15 +255,22 @@ export default async function CampaignsPage() {
                     action={
                       <Link
                         href="/employee/rewards"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                        className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-primary hover:underline dark:text-brand-gold"
                       >
                         <span>Lihat progres reward saya</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     }
                   />
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {featuredRewards.map((reward) => (
+                  <div
+                    className={cn(
+                      'grid gap-4',
+                      rewardSummary.scopedRewards.length === 1
+                        ? 'md:grid-cols-1 max-w-2xl'
+                        : 'md:grid-cols-2',
+                    )}
+                  >
+                    {rewardSummary.scopedRewards.map((reward) => (
                       <Card key={reward.id}>
                         <CardContent className="flex items-start gap-3.5 pt-5">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-accent text-accent-foreground">
@@ -255,7 +282,7 @@ export default async function CampaignsPage() {
                                 {reward.title}
                               </h3>
                               {reward.is_placeholder_demo ? (
-                                <Badge variant="gold">Demo</Badge>
+                                <Badge variant="gold">Contoh Demo</Badge>
                               ) : null}
                             </div>
                             <p className="text-xs leading-5 text-muted-foreground">
@@ -263,7 +290,8 @@ export default async function CampaignsPage() {
                             </p>
                             {reward.min_points_required ? (
                               <p className="text-xs font-medium text-foreground tabular-nums">
-                                Syarat minimum: {reward.min_points_required} poin terverifikasi
+                                Syarat minimum: {formatPoints(reward.min_points_required)} poin
+                                terverifikasi
                               </p>
                             ) : null}
                           </div>
@@ -284,7 +312,10 @@ export default async function CampaignsPage() {
                 {activeRunning.length ? (
                   <CampaignArchiveGrid
                     campaigns={activeRunning}
+                    userRegionId={user.regionId}
                     enrolledIds={catalog.enrolledCampaignIds}
+                    excludedIds={catalog.excludedCampaignIds}
+                    locale={user.preferredLocale}
                   />
                 ) : (
                   <StateBanner
@@ -302,7 +333,10 @@ export default async function CampaignsPage() {
                   />
                   <CampaignArchiveGrid
                     campaigns={upcoming}
+                    userRegionId={user.regionId}
                     enrolledIds={catalog.enrolledCampaignIds}
+                    excludedIds={catalog.excludedCampaignIds}
+                    locale={user.preferredLocale}
                   />
                 </section>
               ) : null}
@@ -317,7 +351,10 @@ export default async function CampaignsPage() {
               />
               <CampaignArchiveGrid
                 campaigns={completed}
+                userRegionId={user.regionId}
                 enrolledIds={catalog.enrolledCampaignIds}
+                excludedIds={catalog.excludedCampaignIds}
+                locale={user.preferredLocale}
               />
             </section>
           ) : null}

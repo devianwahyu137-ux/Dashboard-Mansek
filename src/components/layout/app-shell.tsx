@@ -6,6 +6,7 @@ import {
   BarChart3,
   Bell,
   Check,
+  CheckCheck,
   CheckSquare,
   ChevronDown,
   ClipboardCheck,
@@ -25,6 +26,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import { RegionalAccentMark, StaticIllustration } from '@/components/arena/illustrations';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,10 +41,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { ToastProvider } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { signOutAction } from '@/features/auth/actions';
-import { markNotificationReadAction } from '@/features/submissions/actions';
+import {
+  markAllNotificationsReadAction,
+  markNotificationReadAction,
+} from '@/features/submissions/actions';
 import { type AuthorizedUser, ROLE_LABELS, getUniqueRoleCodes } from '@/lib/auth/rbac';
 import {
   getAuthorizedHubLinks,
@@ -55,12 +61,14 @@ import {
   resolveActiveHub,
 } from '@/lib/navigation/config';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
-import { cn } from '@/lib/utils';
+import { cn, getUserInitials } from '@/lib/utils';
 
 export interface ShellNotificationItem {
   id: string;
   title: string;
   body: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
   is_read: boolean;
   created_at: string;
 }
@@ -98,11 +106,26 @@ function getSidebarSnapshot(): boolean {
   }
 }
 
-function getUserInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'A3';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
+function resolveNotificationHref(
+  notif: ShellNotificationItem,
+  isParticipantHub: boolean,
+  roles: readonly string[],
+): string | null {
+  if (notif.entity_type === 'submission' && notif.entity_id) {
+    if (!isParticipantHub && (roles.includes('REVIEWER') || roles.includes('ADMIN'))) {
+      return `/reviewer/queue?selected=${notif.entity_id}`;
+    }
+    if (roles.includes('EMPLOYEE')) {
+      return `/employee/submissions/${notif.entity_id}`;
+    }
+  }
+  if (notif.entity_type === 'reward_award' || notif.entity_type === 'reward') {
+    return isParticipantHub && roles.includes('EMPLOYEE') ? '/employee/rewards' : '/admin/rewards';
+  }
+  if (notif.entity_type === 'campaign' && notif.entity_id && roles.includes('EMPLOYEE')) {
+    return `/employee/campaigns/${notif.entity_id}`;
+  }
+  return null;
 }
 
 interface AppShellProps {
@@ -211,14 +234,14 @@ export function AppShell({
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={cn(
-                  'group relative flex min-h-10 items-center rounded-lg text-sm transition-colors',
-                  collapsed ? 'mx-auto h-10 w-10 justify-center' : 'gap-2.5 px-3 py-2',
+                  'group relative flex min-h-11 items-center rounded-lg text-sm transition-colors',
+                  collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-2.5 px-3 py-2',
                   isActive
                     ? 'bg-primary/10 font-semibold text-primary dark:bg-elevated dark:text-foreground'
                     : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                 )}
               >
-                {isActive && !collapsed ? (
+                {isActive ? (
                   <span
                     aria-hidden="true"
                     className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary dark:bg-brand-gold"
@@ -258,7 +281,7 @@ export function AppShell({
                     href={secondaryHub.href}
                     onClick={onNavigate}
                     aria-label={`Beralih ke ${secondaryHub.label}`}
-                    className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-elevated text-foreground transition-colors hover:bg-muted"
+                    className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-elevated text-foreground transition-colors hover:bg-muted"
                   >
                     <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
@@ -279,6 +302,7 @@ export function AppShell({
                       key={hub.id}
                       href={hub.href}
                       onClick={onNavigate}
+                      aria-current={active ? 'page' : undefined}
                       className={cn(
                         'flex min-h-10 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors',
                         active
@@ -313,15 +337,14 @@ export function AppShell({
             aria-label="Navigasi samping"
             className={cn(
               'hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:border-r md:border-border md:bg-card md:transition-[width] md:duration-200',
-              desktopCollapsed ? 'md:w-[68px] lg:w-[68px]' : 'md:w-[68px] lg:w-[232px]',
+              desktopCollapsed ? 'md:w-[72px] lg:w-[72px]' : 'md:w-[72px] lg:w-[236px]',
             )}
           >
-            {/* Tablet portrait shows collapsed rail; desktop follows user toggle */}
-            <div className="flex h-14 items-center justify-between border-b border-border/80 px-3.5">
+            <div className="flex h-14 items-center justify-between border-b border-border/80 px-3">
               <Link
                 href={activeHubHome}
                 className={cn(
-                  'flex items-center gap-2.5 min-w-0',
+                  'flex min-w-0 items-center gap-2.5',
                   desktopCollapsed && 'lg:mx-auto',
                 )}
               >
@@ -342,16 +365,14 @@ export function AppShell({
                 size="icon"
                 onClick={toggleDesktopSidebar}
                 aria-label={desktopCollapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar'}
-                className={cn('hidden h-8 w-8 lg:inline-flex', desktopCollapsed && 'lg:hidden')}
+                className={cn('hidden h-10 w-10 lg:inline-flex', desktopCollapsed && 'lg:hidden')}
               >
                 <PanelLeftClose className="h-4 w-4 text-muted-foreground" />
               </Button>
             </div>
 
             <div className="flex-1 overflow-y-auto px-2.5 py-4">
-              {/* Tablet Portrait (< lg) rail mode */}
               <div className="lg:hidden">{renderNavItems(true)}</div>
-              {/* Desktop (lg+) respects expanded/collapsed state */}
               <div className="hidden lg:block">{renderNavItems(desktopCollapsed)}</div>
             </div>
 
@@ -365,7 +386,7 @@ export function AppShell({
                       size="icon"
                       onClick={toggleDesktopSidebar}
                       aria-label="Bentangkan sidebar"
-                      className="mx-auto hidden h-9 w-9 lg:flex"
+                      className="mx-auto hidden h-10 w-10 lg:flex"
                     >
                       <PanelLeftOpen className="h-4 w-4 text-muted-foreground" />
                     </Button>
@@ -374,20 +395,9 @@ export function AppShell({
                 </Tooltip>
               ) : null}
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Buka menu navigasi lengkap"
-                className="mx-auto flex h-10 w-10 lg:hidden"
-              >
-                <Menu className="h-4 w-4 text-muted-foreground" />
-              </Button>
-
               {!desktopCollapsed ? (
                 <div className="hidden items-center justify-between px-2 py-1 text-[11px] text-muted-foreground lg:flex">
-                  <span>Zona Waktu WIB</span>
+                  <span>Standar WIB (UTC+7)</span>
                   <span className="font-medium text-foreground/80">Area 3</span>
                 </div>
               ) : null}
@@ -405,7 +415,7 @@ export function AppShell({
                   <div className="min-w-0">
                     <SheetTitle className="text-sm">AREA 3 Hub</SheetTitle>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {user.regionName ?? 'Mandiri Sekuritas Area 3'}
+                      {user.regionName ?? 'Regional Area 3'}
                     </p>
                   </div>
                 </div>
@@ -418,14 +428,13 @@ export function AppShell({
 
           {/* Main Shell Column */}
           <div className="flex min-w-0 flex-1 flex-col">
-            {/* Unified Clean Header across Mobile, Tablet, and Desktop */}
-            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-2.5">
+            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border/80 bg-card/95 px-3.5 backdrop-blur-xs sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-11 w-11 md:hidden"
+                  className="h-11 w-11 lg:hidden"
                   onClick={() => setDrawerOpen(true)}
                   aria-label="Buka menu navigasi"
                   aria-expanded={drawerOpen}
@@ -444,10 +453,17 @@ export function AppShell({
                     </span>
                   </p>
                   {user.regionName ? (
-                    <span className="hidden rounded-md border border-border bg-elevated px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-block">
-                      {user.regionName}
+                    <span className="hidden items-center gap-1.5 rounded-md border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-foreground/85 sm:inline-flex">
+                      <RegionalAccentMark regionName={user.regionName} />
+                      <span>{user.regionName}</span>
                     </span>
                   ) : null}
+                  <span
+                    title="Lingkungan demonstrasi data sintetis"
+                    className="hidden items-center rounded-md border border-brand-gold/40 bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground sm:inline-flex"
+                  >
+                    Demo
+                  </span>
                 </div>
               </div>
 
@@ -455,7 +471,10 @@ export function AppShell({
                 {secondaryHub ? (
                   <Link
                     href={secondaryHub.href}
-                    className="hidden min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-elevated px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex"
+                    className={cn(
+                      'hidden min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-elevated px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex',
+                      !desktopCollapsed && 'lg:hidden',
+                    )}
                   >
                     <ArrowLeftRight
                       className="h-3.5 w-3.5 text-muted-foreground"
@@ -472,7 +491,7 @@ export function AppShell({
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="relative h-10 w-10 sm:h-9 sm:w-9"
+                      className="relative h-11 w-11 md:h-10 md:w-10"
                       aria-label={`Notifikasi (${unreadNotifications} belum dibaca)`}
                     >
                       <Bell className="h-4 w-4" strokeWidth={1.75} />
@@ -483,53 +502,84 @@ export function AppShell({
                       ) : null}
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="p-0" align="end">
-                    <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <PopoverContent className="w-[min(22rem,calc(100vw-1.5rem))] p-0" align="end">
+                    <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
                       <p className="text-sm font-semibold text-foreground">Notifikasi</p>
-                      {unreadNotifications > 0 ? (
-                        <Badge variant="gold">{unreadNotifications} baru</Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Semua terbaca</span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {unreadNotifications > 0 ? (
+                          <form action={markAllNotificationsReadAction}>
+                            <button
+                              type="submit"
+                              className="inline-flex min-h-8 items-center gap-1 rounded px-2 text-[11px] font-medium text-primary hover:bg-muted hover:underline dark:text-brand-gold"
+                            >
+                              <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Tandai semua</span>
+                            </button>
+                          </form>
+                        ) : null}
+                        {unreadNotifications > 0 ? (
+                          <Badge variant="gold">{unreadNotifications} baru</Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Semua terbaca</span>
+                        )}
+                      </div>
                     </div>
 
                     {notifications.length > 0 ? (
-                      <ul className="max-h-72 divide-y divide-border/80 overflow-y-auto">
-                        {notifications.map((notif) => (
-                          <li
-                            key={notif.id}
-                            className={cn('px-4 py-3 text-xs', !notif.is_read && 'bg-accent/35')}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="font-semibold text-foreground leading-4">
-                                {notif.title}
-                              </p>
-                              {!notif.is_read ? (
-                                <form action={markNotificationReadAction}>
-                                  <input type="hidden" name="notificationId" value={notif.id} />
-                                  <button
-                                    type="submit"
-                                    aria-label={`Tandai dibaca: ${notif.title}`}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-primary hover:underline dark:text-brand-gold"
+                      <ul className="max-h-80 divide-y divide-border/80 overflow-y-auto">
+                        {notifications.map((notif) => {
+                          const dest = resolveNotificationHref(notif, isParticipantHub, userRoles);
+                          return (
+                            <li
+                              key={notif.id}
+                              className={cn(
+                                'px-4 py-3 text-xs transition-colors',
+                                !notif.is_read && 'bg-accent/35',
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                {dest ? (
+                                  <Link
+                                    href={dest}
+                                    className="font-semibold text-foreground leading-5 hover:text-primary hover:underline dark:hover:text-brand-gold"
                                   >
-                                    <Check className="h-3 w-3" aria-hidden="true" />
-                                    Tandai
-                                  </button>
-                                </form>
-                              ) : null}
-                            </div>
-                            <p className="mt-1 line-clamp-2 text-muted-foreground leading-4">
-                              {notif.body}
-                            </p>
-                            <p className="mt-1 text-[10px] text-muted-foreground/80 tabular-nums">
-                              {formatJakartaDateTime(notif.created_at, user.preferredLocale)}
-                            </p>
-                          </li>
-                        ))}
+                                    {notif.title}
+                                  </Link>
+                                ) : (
+                                  <p className="font-semibold text-foreground leading-5">
+                                    {notif.title}
+                                  </p>
+                                )}
+                                {!notif.is_read ? (
+                                  <form action={markNotificationReadAction}>
+                                    <input type="hidden" name="notificationId" value={notif.id} />
+                                    <button
+                                      type="submit"
+                                      aria-label={`Tandai dibaca: ${notif.title}`}
+                                      className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs font-medium text-primary hover:bg-muted dark:text-brand-gold"
+                                    >
+                                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Tandai</span>
+                                    </button>
+                                  </form>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 line-clamp-2 text-muted-foreground leading-5">
+                                {notif.body}
+                              </p>
+                              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                                {formatJakartaDateTime(notif.created_at, user.preferredLocale)}
+                              </p>
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : (
-                      <div className="px-4 py-7 text-center text-xs text-muted-foreground">
-                        Belum ada notifikasi aktivitas terbaru.
+                      <div className="flex flex-col items-center gap-2 px-4 py-7 text-center">
+                        <StaticIllustration name="empty-queue" width={68} height={56} />
+                        <p className="text-xs text-muted-foreground">
+                          Belum ada notifikasi aktivitas terbaru.
+                        </p>
                       </div>
                     )}
 
@@ -537,7 +587,7 @@ export function AppShell({
                       <div className="border-t border-border px-4 py-2.5">
                         <Link
                           href="/employee/submissions"
-                          className="block text-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                          className="flex min-h-9 items-center justify-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
                         >
                           Lihat Riwayat Aktivitas Saya
                         </Link>
@@ -546,7 +596,7 @@ export function AppShell({
                       <div className="border-t border-border px-4 py-2.5">
                         <Link
                           href="/reviewer/queue"
-                          className="block text-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                          className="flex min-h-9 items-center justify-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
                         >
                           Buka Antrean Verifikasi
                         </Link>
@@ -563,12 +613,12 @@ export function AppShell({
                     <button
                       type="button"
                       aria-label={`Menu akun ${user.fullName}`}
-                      className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer md:min-h-10"
                     >
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
                         {initials}
                       </span>
-                      <span className="hidden max-w-[120px] truncate text-xs font-medium text-foreground sm:block">
+                      <span className="hidden max-w-[128px] truncate text-xs font-medium text-foreground sm:block">
                         {user.fullName}
                       </span>
                       <ChevronDown
@@ -583,10 +633,10 @@ export function AppShell({
                         <p className="truncate text-sm font-semibold text-foreground">
                           {user.fullName}
                         </p>
-                        <Badge variant="success">Aktif</Badge>
+                        <StatusBadge status={user.status} />
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        <span className="font-mono">{user.employeeCode}</span>
+                        <span className="tabular-nums">{user.employeeCode}</span>
                         {user.regionName ? ` · ${user.regionName}` : ''}
                       </p>
                       <div className="flex flex-wrap gap-1 pt-0.5">
@@ -644,7 +694,7 @@ export function AppShell({
 
             {/* Fluid Workspace Main Surface */}
             <main className="w-full flex-1 px-4 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 md:py-7 lg:px-8">
-              <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+              <div className="mx-auto w-full max-w-[1600px]">{children}</div>
             </main>
           </div>
 
@@ -672,14 +722,21 @@ export function AppShell({
                       className={cn(
                         'flex min-h-14 flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] font-medium transition-colors',
                         isPrimaryAction
-                          ? 'text-primary dark:text-brand-gold font-semibold'
+                          ? 'font-semibold text-primary dark:text-brand-gold'
                           : isActive
-                            ? 'text-primary dark:text-brand-gold font-semibold'
+                            ? 'font-semibold text-primary dark:text-brand-gold'
                             : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
                       {isPrimaryAction ? (
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--surface-shadow)]">
+                        <span
+                          className={cn(
+                            'flex h-7 w-7 items-center justify-center rounded-full shadow-[var(--surface-shadow)] transition-colors',
+                            isActive
+                              ? 'bg-brand-gold text-[#14283E]'
+                              : 'bg-primary text-primary-foreground',
+                          )}
+                        >
                           <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                         </span>
                       ) : (

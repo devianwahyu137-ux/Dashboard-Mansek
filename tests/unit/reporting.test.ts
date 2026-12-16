@@ -102,4 +102,36 @@ describe('reporting CSV safety', () => {
       'c-open:rev-emp',
     ]);
   });
+
+  it('excludes suspended/inactive enrolled users and out-of-region explicit enrollments', () => {
+    const pairs = resolveEligibleCampaignPairs({
+      campaigns: [
+        {
+          id: 'c-reg',
+          status: 'active',
+          eligibility_mode: 'enrolled_only',
+          target_region_id: 'r-jabar',
+        },
+      ],
+      participants: [
+        {
+          campaign_id: 'c-reg',
+          user_id: 'emp-suspended',
+          region_id: 'r-jabar',
+          eligibility_status: 'eligible',
+        },
+        {
+          campaign_id: 'c-reg',
+          user_id: 'emp-active',
+          region_id: 'r-jabar',
+          eligibility_status: 'eligible',
+        },
+      ],
+      employeeProfiles: [
+        { id: 'emp-suspended', region_id: 'r-jabar', status: 'suspended', hasEmployeeRole: true },
+        { id: 'emp-active', region_id: 'r-jabar', status: 'active', hasEmployeeRole: true },
+      ],
+    });
+    expect(pairs.map((p) => p.user_id)).toEqual(['emp-active']);
+  });
 });

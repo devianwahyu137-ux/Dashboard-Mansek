@@ -56,11 +56,13 @@ export function toJakartaDateInputValue(input: string | Date): string {
   return year && month && day ? `${year}-${month}-${day}` : '';
 }
 
-/** Converts a local Asia/Jakarta wall-clock date/time string (YYYY-MM-DDTHH:mm[:ss]) into UTC ISO string. */
+/** Converts a local Asia/Jakarta wall-clock date/time string (YYYY-MM-DDTHH:mm[:ss[.SSS]]) into UTC ISO string. */
 export function jakartaWallTimeToUtcIso(jakartaLocalIso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(jakartaLocalIso);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{3}))?)?$/.exec(
+    jakartaLocalIso,
+  );
   if (!match) {
-    throw new Error('Expected YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss wall-clock timestamp.');
+    throw new Error('Expected YYYY-MM-DDTHH:mm[:ss[.SSS]] wall-clock timestamp.');
   }
 
   const year = Number(match[1]);
@@ -69,13 +71,14 @@ export function jakartaWallTimeToUtcIso(jakartaLocalIso: string): string {
   const hour = Number(match[4]);
   const minute = Number(match[5]);
   const second = Number(match[6] ?? '0');
+  const millis = Number(match[7] ?? '0');
 
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
     throw new Error('Invalid Asia/Jakarta wall-clock component values.');
   }
 
   // Verify calendar date does not silently roll over (e.g. 2026-02-30 -> March)
-  const checkUtc = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  const checkUtc = new Date(Date.UTC(year, month - 1, day, hour, minute, second, millis));
   if (
     checkUtc.getUTCFullYear() !== year ||
     checkUtc.getUTCMonth() !== month - 1 ||
@@ -84,7 +87,8 @@ export function jakartaWallTimeToUtcIso(jakartaLocalIso: string): string {
     throw new Error('Invalid calendar date provided for Asia/Jakarta wall-clock timestamp.');
   }
 
-  const normalized = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6] ?? '00'}+07:00`;
+  const frac = match[7] ? `.${match[7]}` : '';
+  const normalized = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6] ?? '00'}${frac}+07:00`;
   const date = new Date(normalized);
   if (Number.isNaN(date.getTime())) {
     throw new Error('Invalid Asia/Jakarta wall-clock timestamp.');
@@ -96,7 +100,7 @@ export function jakartaWallTimeToUtcIso(jakartaLocalIso: string): string {
 /** Safe wrapper for form/filter YYYY-MM-DD inputs anchored to Asia/Jakarta time. */
 export function safeJakartaDateToUtcIso(
   dateOnly: string,
-  timeOfDay: '00:00:00' | '12:00:00' | '23:59:59' = '00:00:00',
+  timeOfDay: '00:00:00' | '12:00:00' | '23:59:59' | '23:59:59.999' = '00:00:00',
 ): string | null {
   try {
     return jakartaWallTimeToUtcIso(`${dateOnly.trim()}T${timeOfDay}`);

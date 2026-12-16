@@ -50,7 +50,13 @@ export function ConfirmDialog({
       <DialogContent showCloseButton={!pending}>
         <DialogHeader>
           <div className="flex items-start gap-3.5 pr-6">
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-accent text-accent-foreground">
+            <div
+              className={
+                destructive
+                  ? 'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-destructive/35 bg-destructive-surface text-destructive'
+                  : 'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-accent text-accent-foreground'
+              }
+            >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
             </div>
             <div>

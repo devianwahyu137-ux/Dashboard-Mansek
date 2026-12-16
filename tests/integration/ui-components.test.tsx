@@ -3,6 +3,7 @@ import { Award } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
+import { ResponsivePodium } from '@/components/arena/leaderboard-preview';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MetricCard } from '@/components/ui/metric-card';
@@ -26,10 +27,10 @@ describe('Sprint 02 design system & shared UI components', () => {
       </div>,
     );
 
-    expect(screen.getByText('Menunggu Review')).toBeTruthy();
+    expect(screen.getByText('Menunggu Verifikasi')).toBeTruthy();
     expect(screen.getByText('Disetujui')).toBeTruthy();
     expect(screen.getByText('Perlu Revisi')).toBeTruthy();
-    expect(screen.getByText('Difinalisasi')).toBeTruthy();
+    expect(screen.getByText('Final')).toBeTruthy();
   });
 
   it('renders accessible ProgressBar percentages and MetricCard values', () => {
@@ -37,6 +38,7 @@ describe('Sprint 02 design system & shared UI components', () => {
       <div>
         <MetricCard label="Poin Terverifikasi" value="350" detail="Akumulasi resmi" />
         <ProgressBar label="Progres Reward" value={150} max={200} />
+        <ProgressBar label="Target Lampau" value={150} max={100} />
       </div>,
     );
     expect(screen.getByText('Poin Terverifikasi')).toBeTruthy();
@@ -44,6 +46,9 @@ describe('Sprint 02 design system & shared UI components', () => {
     const bar = screen.getByRole('progressbar', { name: 'Progres Reward' });
     expect(bar.getAttribute('aria-valuenow')).toBe('75');
     expect(screen.getByText('150 / 200 (75%)')).toBeTruthy();
+    const overBar = screen.getByRole('progressbar', { name: 'Target Lampau' });
+    expect(overBar.getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.getByText(/Target terlampaui \+50 poin \(capaian aktual 150%\)/i)).toBeTruthy();
   });
 
   it('renders FeaturedCampaignHero, StateBanner, and EmptyState consistently', () => {
@@ -202,5 +207,47 @@ describe('Sprint 02 design system & shared UI components', () => {
     expect(screen.queryByLabelText(/Kuantitas \/ Nilai Pencapaian/i)).toBeNull();
     expect(screen.getByDisplayValue('Partisipasi Event Area 3 (2026-12-15)')).toBeTruthy();
     expect(screen.getByText('50 poin')).toBeTruthy();
+  });
+
+  it('orders podium #1 first in DOM for mobile and labels tied ranks explicitly', () => {
+    const { container } = render(
+      <ResponsivePodium
+        entries={[
+          {
+            userId: 'u-1',
+            rank: 1,
+            fullName: 'Peserta A',
+            employeeCode: 'E1',
+            regionName: 'Jabar Juara',
+            points: 200,
+          },
+          {
+            userId: 'u-2',
+            rank: 1,
+            fullName: 'Peserta B',
+            employeeCode: 'E2',
+            regionName: 'Jateng DIY',
+            points: 200,
+          },
+          {
+            userId: 'u-3',
+            rank: 3,
+            fullName: 'Peserta C',
+            employeeCode: 'E3',
+            regionName: 'Kalimantan',
+            points: 100,
+          },
+        ]}
+      />,
+    );
+
+    const names = Array.from(container.querySelectorAll('p.text-base')).map((n) => n.textContent);
+    expect(names).toEqual(['Peserta A', 'Peserta B', 'Peserta C']);
+    expect(screen.getAllByText(/Emas · #1 \(Seri\)/i)).toHaveLength(2);
+  });
+
+  it('renders helpful empty podium state when no participant has points', () => {
+    render(<ResponsivePodium entries={[]} />);
+    expect(screen.getByText(/Podium Teratas Masih Terbuka/i)).toBeTruthy();
   });
 });
