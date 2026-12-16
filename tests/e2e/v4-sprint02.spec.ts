@@ -128,6 +128,12 @@ test.describe('AREA 3 V4 Sprint 02 — Visual, Team Asset, Command View & Multi-
       .first()
       .click();
     await expect(page.getByLabel('Command View Operasional')).toBeVisible();
+    // Confirm Command View overlays the sidebar cleanly (not obscured behind aside z-index)
+    const overlaysSidebar = await page.evaluate(() => {
+      const topEl = document.elementFromPoint(40, 240);
+      return Boolean(topEl?.closest('[aria-label="Command View Operasional"]'));
+    });
+    expect(overlaysSidebar).toBe(true);
     await expect(page.getByAltText('Tim Regional AREA 3').first()).toBeVisible();
     await expect(page.getByText('Mission Control Matrix (Live Sync)')).toBeVisible();
     await expect(page.getByText('4 KPI Utama Area 3')).toBeVisible();

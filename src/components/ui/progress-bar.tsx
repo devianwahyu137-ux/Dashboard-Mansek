@@ -28,9 +28,12 @@ export function ProgressBar({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs">
         <span
-          className={cn('truncate font-medium', isInverted ? 'text-white/90' : 'text-foreground')}
+          className={cn(
+            'min-w-0 font-medium leading-4',
+            isInverted ? 'text-white/95' : 'text-foreground',
+          )}
         >
           {label}
         </span>

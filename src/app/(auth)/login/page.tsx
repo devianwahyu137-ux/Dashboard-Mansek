@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { LoginArenaIllustration } from '@/components/arena/illustrations';
 import { TeamBannerArtwork } from '@/components/arena/team-banner-artwork';
+import { AmbientBackdrop } from '@/components/layout/ambient-backdrop';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { getSessionUser } from '@/features/auth/server';
@@ -32,8 +33,9 @@ export default async function LoginPage({
   const hasTeamBanner = isLocalTeamBannerAvailable();
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="border-b border-border/80 bg-card/90 backdrop-blur-xs">
+    <div className="relative flex min-h-screen flex-col bg-background text-foreground">
+      <AmbientBackdrop variant="auth" />
+      <header className="relative z-10 border-b border-border/80 bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-brand-navy text-xs font-bold tracking-wider text-brand-gold">
@@ -57,7 +59,7 @@ export default async function LoginPage({
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:py-10">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:py-10">
         <div className="grid w-full max-w-5xl gap-7 md:grid-cols-[1.08fr_0.92fr] md:items-center">
           {/* Mobile keeps form compact first without pushing oversized hero illustration above inputs */}
           <section
@@ -142,7 +144,7 @@ export default async function LoginPage({
         </div>
       </main>
 
-      <footer className="border-t border-border/80 bg-card/70 px-4 py-3 text-center text-xs text-muted-foreground sm:px-8">
+      <footer className="relative z-10 border-t border-border/80 bg-card/75 px-4 py-3 text-center text-xs text-muted-foreground backdrop-blur-xs sm:px-8">
         AREA 3 — Performance &amp; Rewards Hub · Lingkungan demonstrasi data sintetis (Waktu WIB).
       </footer>
     </div>

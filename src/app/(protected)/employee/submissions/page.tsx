@@ -90,8 +90,8 @@ export default async function SubmissionsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Aktivitas Saya"
-        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Aktivitas Saya' }]}
+        eyebrow="Pengajuan Saya"
+        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Pengajuan Saya' }]}
         title="Riwayat & Status Pengajuan"
         description="Pantau pengajuan yang sedang ditinjau, segera perbaiki klaim berstatus perlu revisi, dan cek perolehan poin Anda."
         actions={

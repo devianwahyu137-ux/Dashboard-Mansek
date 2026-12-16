@@ -41,3 +41,4 @@ supabase/.temp
 # Local-only private assets (must stay out of git/cloud until authorized)
 /private/
 /area3-team-banner.webp
+/docs/v3/*.pdf

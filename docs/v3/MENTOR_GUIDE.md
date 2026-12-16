@@ -83,3 +83,5 @@ _(Untuk kebutuhan audit lanjutan di lingkungan lokal tersedia pula akun pembandi
 2. Perkecil jendela browser ke lebar ponsel (`~390px`) untuk memastikan navigasi bawah tunggal tetap rapi tanpa layar meluber ke samping.
 
 > **Catatan Teknis Terpisah:** Petunjuk instalasi, variabel lingkungan, reset database, backup/rollback, serta langkah rilis cloud tersimpan terpisah pada [`docs/v3/HANDOVER.md`](file:///Users/devianwahyu/Dashboard%20Mansek/docs/v3/HANDOVER.md).
+>
+> **Panduan Visual PDF Beranotasi (Lokal):** Dokumen ringkas 6 halaman dengan tangkapan layar aktual dan panah navigasi bernomor tersimpan lokal pada `docs/v3/AREA3_V4_Mentor_Guide.pdf` (diabaikan dari Git/cloud melalui `.gitignore` demi menjaga isolasi foto tim lokal).

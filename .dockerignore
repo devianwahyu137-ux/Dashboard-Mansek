@@ -9,5 +9,6 @@ test-results
 .env*.local
 private
 area3-team-banner.webp
+docs/v3/*.pdf
 supabase/.temp
 supabase/.branches

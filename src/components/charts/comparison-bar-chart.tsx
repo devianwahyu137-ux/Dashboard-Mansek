@@ -204,7 +204,7 @@ export function ComparisonBarChart({
       </div>
 
       {/* Interactive Segment Filter / Comparison Strip */}
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {data.map((row) => {
           const isSelected = selectedName === row.name;
           const pct =
@@ -216,13 +216,13 @@ export function ComparisonBarChart({
               aria-pressed={isSelected}
               onClick={() => setSelectedName((prev) => (prev === row.name ? null : row.name))}
               className={cn(
-                'flex min-h-10 min-w-[160px] flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors',
+                'flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors',
                 isSelected
                   ? 'border-brand-gold/65 bg-accent text-accent-foreground'
                   : 'border-border/70 bg-elevated/60 text-foreground hover:bg-muted/70',
               )}
             >
-              <span className="truncate font-medium">{row.name}</span>
+              <span className="text-left font-medium leading-4">{row.name}</span>
               <span className="shrink-0 font-semibold tabular-nums">
                 {formatPoints(row.points)} poin
                 {pct && metricMode === 'share' ? ` (${pct}%)` : ''}

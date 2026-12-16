@@ -51,7 +51,7 @@ export function MetricCard({
           </div>
         ) : null}
       </div>
-      <p className="mt-2.5 text-[26px] leading-[1.15] font-semibold tracking-[-0.02em] text-foreground tabular-nums sm:text-[28px]">
+      <p className="mt-2.5 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] text-foreground tabular-nums lg:text-[26px]">
         {value}
       </p>
       {detail ? <p className="mt-1.5 text-xs leading-4 text-muted-foreground">{detail}</p> : null}

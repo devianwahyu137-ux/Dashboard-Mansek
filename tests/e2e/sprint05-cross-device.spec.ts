@@ -82,7 +82,7 @@ test.describe('AREA 3 V3 Sprint 05 — Cross-Device, Dual-Engine & Performance M
     await page.goto('/login', { waitUntil: 'networkidle' });
     await auditViewport(page, `${browserName}-login-320`, true);
 
-    await page.getByLabel(/Email Korporat/i).focus();
+    await page.getByLabel(/Email Korporat/i).click();
     await page.keyboard.press('Tab');
     const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? '');
     expect(['A', 'BUTTON', 'INPUT']).toContain(focusedTag);

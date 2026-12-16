@@ -237,6 +237,32 @@
   animation-play-state: paused !important;
 }
 
+.area3-ambient-backdrop {
+  --ambient-x: 52%;
+  --ambient-y: 22%;
+}
+
+.area3-ambient-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    640px circle at var(--ambient-x) var(--ambient-y),
+    rgba(201, 166, 107, 0.14),
+    rgba(27, 62, 93, 0.05) 45%,
+    transparent 74%
+  );
+  transition: background 180ms ease-out;
+}
+
+.dark .area3-ambient-glow {
+  background: radial-gradient(
+    680px circle at var(--ambient-x) var(--ambient-y),
+    rgba(223, 190, 130, 0.12),
+    rgba(27, 62, 93, 0.24) 48%,
+    transparent 76%
+  );
+}
+
 [data-reduced-motion='true'] *,
 [data-reduced-motion='true'] *::before,
 [data-reduced-motion='true'] *::after {

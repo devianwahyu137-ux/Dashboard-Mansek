@@ -172,10 +172,16 @@ export function ResponsivePodium({ entries }: { entries: readonly LeaderboardDis
             )}
           >
             {entry.rank === 1 ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-brand-gold"
-              />
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand-gold via-[#E8CC8E] to-brand-gold"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none -right-6 -top-6 absolute h-24 w-24 rounded-full bg-brand-gold/12 blur-xl"
+                />
+              </>
             ) : null}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

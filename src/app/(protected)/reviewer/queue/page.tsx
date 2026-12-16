@@ -185,7 +185,7 @@ export default async function ReviewerQueuePage({
               Wilayah Kerja
             </Label>
             <Select id="region" name="region" defaultValue={params.region ?? ''}>
-              <option value="">Semua Wilayah Terotorisasi</option>
+              <option value="">Semua Wilayah Izin</option>
               {result.regions.map((reg) => (
                 <option key={reg.id} value={reg.id}>
                   {reg.name}

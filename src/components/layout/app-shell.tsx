@@ -27,6 +27,7 @@ import { usePathname } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { RegionalAccentMark, StaticIllustration } from '@/components/arena/illustrations';
+import { AmbientBackdrop } from '@/components/layout/ambient-backdrop';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -279,12 +280,13 @@ export function AppShell({
   return (
     <ToastProvider>
       <TooltipProvider delayDuration={180}>
-        <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground md:flex-row">
+        <div className="relative flex min-h-screen flex-col overflow-x-clip bg-background text-foreground md:flex-row">
+          <AmbientBackdrop variant="shell" />
           {/* Tablet Portrait Adaptive Rail (md -> < lg) & Desktop Collapsible Sidebar (lg+) */}
           <aside
             aria-label="Navigasi samping"
             className={cn(
-              'hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:border-r md:border-border md:bg-card md:transition-[width] md:duration-200',
+              'hidden md:sticky md:top-0 md:z-20 md:flex md:h-screen md:shrink-0 md:flex-col md:border-r md:border-border md:bg-card/95 md:backdrop-blur-xs md:transition-[width] md:duration-200',
               desktopCollapsed ? 'md:w-[72px] lg:w-[72px]' : 'md:w-[72px] lg:w-[236px]',
             )}
           >
@@ -429,15 +431,15 @@ export function AppShell({
             </SheetContent>
           </Sheet>
 
-          {/* Main Shell Column */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-1.5 border-b border-border/80 bg-card/95 px-2.5 backdrop-blur-xs sm:gap-2 sm:px-6 lg:px-8">
+          {/* Main Shell Column (keep z-auto so fixed Command View z-40 overlays sidebar z-20 cleanly) */}
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-1 border-b border-border/80 bg-card/90 px-2.5 backdrop-blur-md sm:gap-2 sm:px-6 lg:px-8">
               <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-10 w-10 shrink-0 sm:h-11 sm:w-11 lg:hidden"
+                  className="h-10 w-10 shrink-0 lg:hidden"
                   onClick={() => setDrawerOpen(true)}
                   aria-label="Buka menu navigasi"
                   aria-expanded={drawerOpen}
@@ -449,7 +451,7 @@ export function AppShell({
                   <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-brand-gold/40 bg-brand-navy text-[10px] font-bold tracking-wider text-brand-gold sm:flex md:hidden">
                     A3
                   </span>
-                  <p className="truncate text-[13px] font-semibold tracking-tight text-foreground sm:text-sm">
+                  <p className="truncate text-[12.5px] font-semibold tracking-tight text-foreground sm:text-sm">
                     {headerTitle}
                   </p>
                   {user.regionName ? (
@@ -471,7 +473,7 @@ export function AppShell({
                 {hasEmployeeRole && onEmployeeRoute ? (
                   <Link
                     href={PARTICIPANT_PRIMARY_ACTION.href}
-                    className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-92 md:hidden"
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-primary px-2 text-[11.5px] font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-92 md:hidden"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Ajukan</span>
@@ -498,7 +500,7 @@ export function AppShell({
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="relative h-11 w-11 md:h-10 md:w-10"
+                      className="relative h-10 w-10 shrink-0"
                       aria-label={`Notifikasi (${unreadNotifications} belum dibaca)`}
                     >
                       <Bell className="h-4 w-4" strokeWidth={1.75} />
@@ -620,16 +622,16 @@ export function AppShell({
                     <button
                       type="button"
                       aria-label={`Menu akun ${user.fullName}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer md:min-h-10"
+                      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
                         {initials}
                       </span>
-                      <span className="hidden max-w-[128px] truncate text-xs font-medium text-foreground sm:block">
+                      <span className="hidden max-w-[140px] truncate text-xs font-medium text-foreground lg:block">
                         {user.fullName}
                       </span>
                       <ChevronDown
-                        className="hidden h-3.5 w-3.5 text-muted-foreground sm:block"
+                        className="hidden h-3.5 w-3.5 text-muted-foreground lg:block"
                         aria-hidden="true"
                       />
                     </button>

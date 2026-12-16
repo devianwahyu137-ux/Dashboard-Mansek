@@ -341,6 +341,28 @@ export default async function UnifiedHomePage() {
               </div>
             ) : null}
 
+            {canReview && !admin ? (
+              <Link
+                href="/reviewer/queue"
+                className="flex items-center justify-between gap-3 rounded-lg border border-brand-gold/45 bg-accent/65 px-3.5 py-2.5 text-xs transition-colors hover:bg-accent"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">
+                    {governance?.pendingReviewCount
+                      ? `${governance.pendingReviewCount} Pengajuan Siap Diperiksa`
+                      : 'Antrean Verifikasi Wilayah Bersih'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Periksa klaim tim wilayah Anda secara objektif tanpa klaim pribadi.
+                  </p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary dark:text-brand-gold">
+                  <span>Periksa</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            ) : null}
+
             {employee ? (
               <div className="space-y-3 rounded-lg border border-border bg-elevated/60 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -474,8 +474,13 @@ export function KpiMetricTile({
     onQuickEditRegion && canEditAnyRegion && editableRegions.length > 0,
   );
 
+  const gaugePct =
+    kpi.areaAchievementPct !== null && !Number.isNaN(kpi.areaAchievementPct)
+      ? Math.min(100, Math.max(0, kpi.areaAchievementPct))
+      : 0;
+
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
+    <div className="arena-interactive flex flex-col justify-between rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
@@ -490,7 +495,7 @@ export function KpiMetricTile({
             size="sm"
             onClick={() => onQuickEditRegion(kpi, editableRegions[0]?.regionCode)}
             aria-label={`Quick edit ${kpi.name}`}
-            className="h-8 px-2 text-xs"
+            className="h-8 shrink-0 px-2 text-xs"
           >
             <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
             {!compact ? <span>Edit</span> : null}
@@ -498,29 +503,49 @@ export function KpiMetricTile({
         ) : null}
       </div>
 
-      <div className="mt-2.5 flex items-baseline justify-between gap-2 border-b border-border/70 pb-2.5">
-        <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-            {kpi.areaAggregation === 'target_ratio'
-              ? kpi.areaAchievementPct !== null
-                ? `${kpi.areaAchievementPct.toFixed(1)}%`
-                : '—'
-              : formatKpiNumber(kpi.areaAchievementPct, kpi.unit)}
-          </span>
-          {kpi.areaAggregation === 'target_ratio' && kpi.areaActualTotal !== null ? (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              ({formatKpiNumber(kpi.areaActualTotal, 'count')} /{' '}
-              {formatKpiNumber(kpi.areaTargetTotal, 'count')})
+      <div className="mt-2.5 space-y-2 border-b border-border/70 pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <div className="flex flex-wrap items-baseline gap-1.5">
+            <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {kpi.areaAggregation === 'target_ratio'
+                ? kpi.areaAchievementPct !== null
+                  ? `${kpi.areaAchievementPct.toFixed(1)}%`
+                  : '—'
+                : formatKpiNumber(kpi.areaAchievementPct, kpi.unit)}
             </span>
-          ) : null}
+            {kpi.areaAggregation === 'target_ratio' && kpi.areaActualTotal !== null ? (
+              <span className="whitespace-nowrap text-xs font-medium text-muted-foreground tabular-nums">
+                ({formatKpiNumber(kpi.areaActualTotal, 'count')}/
+                {formatKpiNumber(kpi.areaTargetTotal, 'count')})
+              </span>
+            ) : null}
+          </div>
+          {kpi.isAreaTargetMet !== null ? (
+            <Badge
+              variant={kpi.isAreaTargetMet ? 'success' : 'gold'}
+              className="shrink-0 whitespace-nowrap"
+            >
+              {kpi.isAreaTargetMet ? 'Target Tercapai' : 'Dalam Pencapaian'}
+            </Badge>
+          ) : (
+            <Badge variant="navy" className="shrink-0 whitespace-nowrap">
+              Area 3
+            </Badge>
+          )}
         </div>
-        {kpi.isAreaTargetMet !== null ? (
-          <Badge variant={kpi.isAreaTargetMet ? 'success' : 'gold'}>
-            {kpi.isAreaTargetMet ? 'Target Tercapai' : 'Dalam Pencapaian'}
-          </Badge>
-        ) : (
-          <Badge variant="navy">Area 3</Badge>
-        )}
+        <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted/90">
+          <div
+            className={cn(
+              'h-full rounded-full transition-[width] duration-300',
+              kpi.isAreaTargetMet
+                ? 'bg-brand-success'
+                : gaugePct >= 65
+                  ? 'bg-brand-gold'
+                  : 'bg-primary',
+            )}
+            style={{ width: `${gaugePct}%` }}
+          />
+        </div>
       </div>
 
       <div

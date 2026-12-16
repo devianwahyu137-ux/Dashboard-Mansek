@@ -108,7 +108,7 @@ export function CreateRewardForm({ campaigns }: { campaigns: CampaignRow[] }) {
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="rew-campaign">Kompetisi Terkait</Label>
           <Select
@@ -142,7 +142,7 @@ export function CreateRewardForm({ campaigns }: { campaigns: CampaignRow[] }) {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="rew-minPoints">Syarat Poin Minimal</Label>
           <Input
@@ -387,7 +387,7 @@ export function RewardAssignmentForm({
         </Select>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="campaignId">Kompetisi</Label>
           <Select

@@ -161,8 +161,8 @@ export function SummaryTab({
           </Button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {scorecardTiles.map((tile) => {
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {scorecardTiles.map((tile, index) => {
             const Icon = tile.icon;
             return (
               <button
@@ -171,6 +171,7 @@ export function SummaryTab({
                 onClick={() => onJumpToMatrix({ statusFilter: tile.filterStatus })}
                 className={cn(
                   'group flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  index === 0 && 'col-span-2 xl:col-span-1',
                   tile.toneClass,
                 )}
               >
@@ -263,7 +264,7 @@ export function SummaryTab({
                     className="flex flex-col justify-between gap-2.5 rounded-lg border border-border bg-elevated/50 p-3 sm:flex-row sm:items-center"
                   >
                     <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                         <Badge variant={badgeVariant}>
                           {alert.outstandingCount} Cakupan Belum Tuntas
                         </Badge>
@@ -276,8 +277,9 @@ export function SummaryTab({
                           {CC_PORTFOLIO_LABELS[alert.portfolioCode]}
                         </span>
                         {prog?.deadlineLabel ? (
-                          <span className="text-[11px] text-muted-foreground">
-                            {prog.deadlineLabel}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span aria-hidden="true">·</span>
+                            <span>{prog.deadlineLabel}</span>
                           </span>
                         ) : null}
                       </div>
