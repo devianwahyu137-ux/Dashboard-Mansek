@@ -91,17 +91,17 @@ export default async function GuidebookHelpCenterPage() {
 
   if (isAdmin) {
     shortcuts.push({
-      title: 'Konfigurasi Kompetisi & Peserta',
+      title: 'Konfigurasi Program & Tim',
       description: 'Atur kompetisi, aturan poin, hak akses PIC Command Center, dan reward.',
       href: '/admin/campaigns',
-      cta: 'Kelola Kompetisi',
+      cta: 'Program & Reward',
       icon: SlidersHorizontal,
     });
   }
 
   if (isManagement) {
     shortcuts.push({
-      title: 'Ringkasan Eksekutif & Laporan CSV',
+      title: 'Laporan Eksekutif & Ekspor CSV',
       description: 'Tinjau partisipasi lintas wilayah dan unduh laporan CSV tervalidasi.',
       href: isAdmin ? '/admin/reports' : '/management/reports',
       cta: 'Buka Laporan',
@@ -228,9 +228,9 @@ export default async function GuidebookHelpCenterPage() {
                 bukti (peninjau tidak bisa menyetujui pengajuannya sendiri).
               </li>
               <li>
-                <strong className="text-foreground">Point Ledger:</strong> Setelah disetujui, sistem
-                mencatat poin permanen di buku besar poin yang langsung memperbarui Klasemen &amp;
-                kelayakan Reward.
+                <strong className="text-foreground">Catatan Poin Resmi:</strong> Setelah disetujui,
+                sistem mencatat poin terverifikasi yang langsung memperbarui Klasemen &amp;
+                pencapaian Reward.
               </li>
             </ol>
           </CardContent>

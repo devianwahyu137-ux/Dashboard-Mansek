@@ -54,6 +54,9 @@ export function ReviewControls({
               tone: 'success',
             });
           }
+          if (nextHref) {
+            router.push(nextHref);
+          }
           router.refresh();
         } else if (!res.ok) {
           queueMicrotask(() => notesInputRef.current?.focus());

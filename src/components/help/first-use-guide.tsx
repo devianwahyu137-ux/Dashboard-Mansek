@@ -173,10 +173,10 @@ export function FirstUseGuide({
                 {hasEmployeeRole
                   ? 'Ajukan Pencapaian'
                   : canReview
-                    ? 'Buka Antrean Review'
+                    ? 'Buka Pengajuan'
                     : canManageAdmin
-                      ? 'Kelola Kompetisi'
-                      : 'Lihat Ringkasan Eksekutif'}
+                      ? 'Program & Reward'
+                      : 'Lihat Laporan'}
               </span>
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
@@ -189,9 +189,9 @@ export function FirstUseGuide({
             <span>Asal Poin &amp; Reward</span>
           </p>
           <p className="mt-1 leading-5 text-muted-foreground">
-            Poin resmi hanya bertambah setelah pengajuan karyawan disetujui Peninjau dan tercatat di{' '}
-            <strong className="text-foreground">Point Ledger</strong>. Status Command Center tidak
-            otomatis menambah poin.
+            Poin resmi hanya bertambah setelah pengajuan karyawan disetujui Peninjau dan masuk ke{' '}
+            <strong className="text-foreground">catatan poin resmi</strong>. Status Command Center
+            tidak otomatis menambah poin.
           </p>
         </div>
 

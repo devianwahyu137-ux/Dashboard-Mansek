@@ -104,6 +104,11 @@ export default async function LeaderboardPage({
     return qs ? `/employee/leaderboard?${qs}` : '/employee/leaderboard';
   }
 
+  const rankCounts = new Map<number, number>();
+  for (const entry of allEntries) {
+    rankCounts.set(entry.rank_position, (rankCounts.get(entry.rank_position) ?? 0) + 1);
+  }
+
   // Keep podium grounded on actual top-3 leaderboard performers (never promote searched ranks)
   const displayPodiumEntries: LeaderboardDisplayRow[] = (searchQuery ? [] : allEntries)
     .filter((row) => row.total_points > 0)
@@ -116,6 +121,7 @@ export default async function LeaderboardPage({
       points: row.total_points,
       approvedCount: row.approved_submission_count,
       isCurrentUser: row.is_current_user || row.employee_code === user.employeeCode,
+      isTied: (rankCounts.get(row.rank_position) ?? 0) > 1,
     }));
 
   type EntryRow = (typeof allEntries)[number];
@@ -125,7 +131,10 @@ export default async function LeaderboardPage({
       key: 'rank',
       header: 'Peringkat',
       render: (row) => (
-        <span className="font-semibold tabular-nums text-foreground">#{row.rank_position}</span>
+        <span className="font-semibold tabular-nums text-foreground">
+          #{row.rank_position}
+          {(rankCounts.get(row.rank_position) ?? 0) > 1 ? ' (Seri)' : ''}
+        </span>
       ),
     },
     {
@@ -300,21 +309,21 @@ export default async function LeaderboardPage({
         </div>
       </FilterBar>
 
-      {/* Personal Rank Highlight + Demo Tie-Break Designation */}
+      {/* Personal Rank Highlight + Tie-Break Rule */}
       <StateBanner
         tone="info"
         title={`Posisi Anda pada ${activeCategoryName}${selectedCampaign ? ` — ${selectedCampaign.title}` : ''}`}
-        description="Aturan seri demo: total poin tertinggi → klaim disetujui terbanyak → waktu perolehan terawal. Master & Regional turut mencantumkan peserta eligible 0 poin."
+        description="Urutan seri ditentukan dari total poin terverifikasi tertinggi, jumlah pengajuan disetujui terbanyak, lalu waktu pencapaian terawal. Daftar Master & Regional juga menampilkan peserta terdaftar 0 poin."
         action={
           <div className="text-left sm:text-right">
             <p className="text-lg font-semibold tabular-nums text-foreground">
-              {personal && personal.total_points > 0
-                ? `#${personal.rank_position} · ${formatPoints(personal.total_points)} poin`
+              {personal && (personal.total_points !== 0 || personal.approved_submission_count > 0)
+                ? `#${personal.rank_position}${(rankCounts.get(personal.rank_position) ?? 0) > 1 ? ' (Seri)' : ''} · ${formatPoints(personal.total_points)} poin`
                 : personal || isEligibleForCampaign
-                  ? '0 poin · Peserta Terdaftar'
+                  ? `#${personal?.rank_position ?? '-'} · 0 poin · Peserta Terdaftar`
                   : 'Belum terdaftar'}
             </p>
-            {(!personal || personal.total_points === 0) && isEligibleForCampaign ? (
+            {(!personal || personal.total_points <= 0) && isEligibleForCampaign ? (
               <Link
                 href={
                   selectedCampaign
@@ -367,6 +376,7 @@ export default async function LeaderboardPage({
                           approvedCount: row.approved_submission_count,
                           isCurrentUser:
                             row.is_current_user || row.employee_code === user.employeeCode,
+                          isTied: (rankCounts.get(row.rank_position) ?? 0) > 1,
                         }}
                       />
                     )}

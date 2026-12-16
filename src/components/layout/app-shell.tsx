@@ -219,7 +219,7 @@ export function AppShell({
               {group.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 const isActive = isNavItemActive(pathname, item);
-                const isCommandHighlight = group.id === 'command-center' && isActive;
+                const isCommandHighlight = item.id === 'ops-command-center' && isActive;
                 const linkEl = (
                   <Link
                     key={item.id}
@@ -343,6 +343,38 @@ export function AppShell({
               ) : null}
 
               {!desktopCollapsed ? (
+                <div className="hidden space-y-1 pb-2 lg:block">
+                  <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    Sekunder
+                  </p>
+                  <Link
+                    href="/guidebook"
+                    className={cn(
+                      'flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-colors',
+                      pathname.startsWith('/guidebook')
+                        ? 'bg-primary/10 font-semibold text-primary dark:bg-elevated dark:text-foreground'
+                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                    )}
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Pusat Bantuan</span>
+                  </Link>
+                  <Link
+                    href={hasEmployeeRole ? '/employee/profile' : '/profile'}
+                    className={cn(
+                      'flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-colors',
+                      pathname === '/profile' || pathname === '/employee/profile'
+                        ? 'bg-primary/10 font-semibold text-primary dark:bg-elevated dark:text-foreground'
+                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                    )}
+                  >
+                    <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Profil</span>
+                  </Link>
+                </div>
+              ) : null}
+
+              {!desktopCollapsed ? (
                 <div className="hidden items-center justify-between px-2 py-1 text-[11px] text-muted-foreground lg:flex">
                   <span>Standar WIB (UTC+7)</span>
                   <span className="font-medium text-foreground/80">Area 3</span>
@@ -369,6 +401,29 @@ export function AppShell({
               </SheetHeader>
               <div className="flex-1 overflow-y-auto p-4">
                 {renderNavItems(false, () => setDrawerOpen(false))}
+              </div>
+              <div className="border-t border-border/80 px-4 py-3">
+                <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                  Navigasi Sekunder
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Link
+                    href="/guidebook"
+                    onClick={() => setDrawerOpen(false)}
+                    className="flex min-h-10 items-center gap-2 rounded-lg border border-border bg-elevated/60 px-3 text-xs font-medium text-foreground hover:bg-muted/70"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Pusat Bantuan</span>
+                  </Link>
+                  <Link
+                    href={hasEmployeeRole ? '/employee/profile' : '/profile'}
+                    onClick={() => setDrawerOpen(false)}
+                    className="flex min-h-10 items-center gap-2 rounded-lg border border-border bg-elevated/60 px-3 text-xs font-medium text-foreground hover:bg-muted/70"
+                  >
+                    <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Profil</span>
+                  </Link>
+                </div>
               </div>
             </SheetContent>
           </Sheet>

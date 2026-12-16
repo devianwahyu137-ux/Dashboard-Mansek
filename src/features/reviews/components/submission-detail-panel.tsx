@@ -61,12 +61,13 @@ export function SubmissionDetailPanel({
 
   const isOwnSubmission = submission.user_id === reviewerId;
   const isActionable = submission.status === 'submitted' || submission.status === 'under_review';
-  const isCampaignOpenForReview =
-    !campaign ||
-    ((campaign.status === 'active' || campaign.status === 'closed') &&
-      (!campaign.review_deadline_at ||
-        serverNowMs === undefined ||
-        new Date(campaign.review_deadline_at).getTime() >= serverNowMs));
+  const isCampaignOpenForReview = Boolean(
+    campaign &&
+    (campaign.status === 'active' || campaign.status === 'closed') &&
+    (!campaign.review_deadline_at ||
+      serverNowMs === undefined ||
+      new Date(campaign.review_deadline_at).getTime() >= serverNowMs),
+  );
   const attachments = submission.submission_attachments ?? [];
   const reviewHistory = submission.submission_reviews ?? [];
 

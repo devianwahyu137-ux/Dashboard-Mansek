@@ -68,7 +68,7 @@ const GUIDEBOOK_CHAPTERS = [
     points: [
       'Pre Eligible Margin menggunakan rasio total aktual Area 3 dibagi total target ketiga wilayah (sum aktual / sum target × 100%).',
       'Mass to Pareto, Dormant Activation, dan DayTrade dihitung sebagai rata-rata aritmetika tanpa bobot dari 3 wilayah.',
-      'Executive Scorecard mengukur persentase cakupan yang tuntas (Disetujui / Historis Done terhadap seluruh cakupan non-N/A) dan tidak terhubung ke Point Ledger Gamifikasi.',
+      'Executive Scorecard mengukur persentase cakupan yang tuntas (Disetujui / Historis Done terhadap seluruh cakupan non-N/A) dan tidak terhubung ke catatan poin Gamifikasi.',
     ],
   },
   {

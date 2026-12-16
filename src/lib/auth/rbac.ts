@@ -159,16 +159,20 @@ export function resolveV3LandingRoute(
   user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
 ): string {
   const access = resolveModuleAccess(user);
+  const roleCodes = getUniqueRoleCodes(user);
   if (!access.hasCommandCenter && !access.hasGamification) {
     return '/unauthorized';
   }
-  if (access.isMultiModule) {
+  if (
+    access.isMultiModule ||
+    roleCodes.some((r) => r === 'ADMIN' || r === 'REVIEWER' || r === 'MANAGEMENT')
+  ) {
     return '/home';
   }
   if (access.hasCommandCenter) {
     return '/command-center';
   }
-  return resolveDefaultRouteForRoles(getUniqueRoleCodes(user));
+  return resolveDefaultRouteForRoles(roleCodes);
 }
 
 export function canViewCommandCenter(
@@ -239,7 +243,10 @@ export function canAccessUserRoute(
     return access.hasCommandCenter;
   }
   if (pathname === '/home') {
-    return access.isMultiModule;
+    return (
+      access.isMultiModule ||
+      roleCodes.some((r) => r === 'ADMIN' || r === 'REVIEWER' || r === 'MANAGEMENT')
+    );
   }
   if (pathname === '/guidebook' || pathname === '/dashboard' || pathname === '/profile') {
     return true;

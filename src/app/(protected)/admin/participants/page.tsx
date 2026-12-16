@@ -164,9 +164,9 @@ export default async function AdminParticipantsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Administrasi Program"
-        breadcrumbs={[{ label: 'Ringkasan', href: '/admin' }, { label: 'Peserta & Reward' }]}
-        title="Peserta, Wilayah & Peran Akses"
+        eyebrow="Tim & Akses"
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Tim & Akses' }]}
+        title="Tim, Wilayah & Hak Akses"
         description="Kelola penugasan wilayah, tim, status akun aktif, dan peran otorisasi. Pendaftaran akun baru bersifat undangan atau kelola admin."
         status={`${result.totalCount} Pengguna`}
         actions={
@@ -181,8 +181,8 @@ export default async function AdminParticipantsPage({
 
       <ControlSubnav
         items={[
-          { label: 'Peserta & Peran', href: '/admin/participants', active: true },
-          { label: 'Reward & Distribusi', href: '/admin/rewards', active: false },
+          { label: 'Tim & Hak Akses', href: '/admin/participants', active: true },
+          { label: 'Jejak Audit & Koreksi Poin', href: '/admin/audit', active: false },
         ]}
       />
 

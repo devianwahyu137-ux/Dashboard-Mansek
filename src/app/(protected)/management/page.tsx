@@ -71,7 +71,8 @@ export default async function ManagementWorkspacePage({
   return (
     <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
-        eyebrow="Ringkasan Eksekutif"
+        eyebrow="Laporan & Pemantauan"
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Analisis Eksekutif' }]}
         title={`Intelijen Kinerja Area 3 — ${user.fullName}`}
         description="Analisis tingkat partisipasi lintas wilayah, reliabilitas persetujuan, posisi klasemen utama, dan rasio penyaluran reward (baca-saja)."
         status="Akses Baca-Saja"

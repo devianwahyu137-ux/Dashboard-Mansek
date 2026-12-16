@@ -13,48 +13,52 @@ import {
   resolveShellHeaderTitle,
 } from '@/lib/navigation/config';
 
-describe('Two-Hub navigation configuration', () => {
-  it('defines exact 4 primary Participant Hub links + primary action and accurate active matching', () => {
+describe('Two-Portal navigation configuration', () => {
+  it('defines exact 4 primary Employee links + primary action and accurate active matching', () => {
     expect(PARTICIPANT_NAV_ITEMS.map((item) => item.label)).toEqual([
       'Beranda',
-      'Kompetisi',
+      'Program & Reward',
       'Klasemen',
-      'Aktivitas Saya',
+      'Pengajuan Saya',
     ]);
     expect(PARTICIPANT_PRIMARY_ACTION.href).toBe('/employee/submissions/new');
 
-    const myActivities = PARTICIPANT_NAV_ITEMS[3]!;
-    expect(isNavItemActive('/employee/submissions', myActivities)).toBe(true);
-    expect(isNavItemActive('/employee/submissions/123', myActivities)).toBe(true);
-    expect(isNavItemActive('/employee/submissions/123/revision', myActivities)).toBe(true);
-    expect(isNavItemActive('/employee/submissions/new', myActivities)).toBe(false);
+    const mySubmissions = PARTICIPANT_NAV_ITEMS[3]!;
+    expect(isNavItemActive('/employee/submissions', mySubmissions)).toBe(true);
+    expect(isNavItemActive('/employee/submissions/123', mySubmissions)).toBe(true);
+    expect(isNavItemActive('/employee/submissions/123/revision', mySubmissions)).toBe(true);
+    expect(isNavItemActive('/employee/submissions/new', mySubmissions)).toBe(false);
     expect(isNavItemActive('/employee/submissions/new', PARTICIPANT_PRIMARY_ACTION)).toBe(true);
+
+    const programs = PARTICIPANT_NAV_ITEMS[1]!;
+    expect(isNavItemActive('/employee/campaigns', programs)).toBe(true);
+    expect(isNavItemActive('/employee/rewards', programs)).toBe(true);
   });
 
-  it('filters Control Center navigation strictly by authorized roles without merging permissions', () => {
+  it('filters Pengelola portal navigation strictly by authorized roles without merging permissions', () => {
     expect(getControlCenterNavItems(['EMPLOYEE'])).toEqual([]);
     expect(getControlCenterNavItems(['REVIEWER']).map((item) => item.label)).toEqual([
-      'Ringkasan',
-      'Review Pengajuan',
+      'Beranda',
+      'Pengajuan',
     ]);
     expect(getControlCenterNavItems(['MANAGEMENT']).map((item) => item.label)).toEqual([
-      'Ringkasan',
+      'Beranda',
       'Laporan',
     ]);
     expect(getControlCenterNavItems(['MANAGEMENT']).map((item) => item.href)).toEqual([
-      '/management',
+      '/home',
       '/management/reports',
     ]);
     expect(getControlCenterNavItems(['ADMIN']).map((item) => item.label)).toEqual([
-      'Ringkasan',
-      'Review Pengajuan',
-      'Kelola Kompetisi',
-      'Peserta & Reward',
+      'Beranda',
+      'Pengajuan',
+      'Program & Reward',
+      'Tim & Akses',
       'Laporan',
     ]);
   });
 
-  it('supports hub switching only when user holds multiple authorized hubs', () => {
+  it('supports portal links only when user holds matching roles', () => {
     expect(getAuthorizedHubLinks(['EMPLOYEE']).map((hub) => hub.id)).toEqual(['participant']);
     expect(getAuthorizedHubLinks(['ADMIN']).map((hub) => hub.id)).toEqual(['control']);
     expect(getAuthorizedHubLinks(['REVIEWER', 'EMPLOYEE']).map((hub) => hub.id)).toEqual([
@@ -92,7 +96,7 @@ describe('Two-Hub navigation configuration', () => {
       ],
     });
     expect(picItem?.href).toBe('/command-center');
-    expect(picItem?.label).toBe('Command Center (PIC)');
+    expect(picItem?.label).toBe('Command Center');
 
     const adminItem = getOperationalCommandNavItem({
       status: 'active',
@@ -103,13 +107,19 @@ describe('Two-Hub navigation configuration', () => {
     expect(adminItem?.label).toBe('Command Center');
   });
 
-  it('builds unified permission-driven task navigation and single <=5 mobile tab bars without hub switching', () => {
+  it('builds simplified two-portal task navigation with secondary help/profile and <=5 mobile tabs', () => {
     const pureEmployeeGroups = getUnifiedTaskNavGroups({
       status: 'active',
       roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
       ccPermissions: [],
     });
-    expect(pureEmployeeGroups.map((g) => g.id)).toEqual(['gamification', 'help']);
+    expect(pureEmployeeGroups.map((g) => g.id)).toEqual(['gamification']);
+    expect(pureEmployeeGroups[0]!.items.map((i) => i.label)).toEqual([
+      'Beranda',
+      'Program & Reward',
+      'Klasemen',
+      'Pengajuan Saya',
+    ]);
     expect(
       getUnifiedMobileTabs({
         status: 'active',
@@ -122,6 +132,32 @@ describe('Two-Hub navigation configuration', () => {
       '/employee/submissions/new',
       '/employee/leaderboard',
       '/employee/submissions',
+    ]);
+
+    const adminGroups = getUnifiedTaskNavGroups({
+      status: 'active',
+      roles: [{ roleCode: 'ADMIN', regionId: null, teamId: null }],
+      ccPermissions: [],
+    });
+    expect(adminGroups.map((g) => g.id)).toEqual(['pengelola']);
+    expect(adminGroups[0]!.items.map((i) => i.label)).toEqual([
+      'Beranda',
+      'Command Center',
+      'Pengajuan',
+      'Program & Reward',
+      'Tim & Akses',
+      'Laporan',
+    ]);
+
+    const mgmtGroups = getUnifiedTaskNavGroups({
+      status: 'active',
+      roles: [{ roleCode: 'MANAGEMENT', regionId: null, teamId: null }],
+      ccPermissions: [],
+    });
+    expect(mgmtGroups[0]!.items.map((i) => i.label)).toEqual([
+      'Beranda',
+      'Command Center',
+      'Laporan',
     ]);
 
     const employeePicGroups = getUnifiedTaskNavGroups({
@@ -137,12 +173,7 @@ describe('Two-Hub navigation configuration', () => {
         },
       ],
     });
-    expect(employeePicGroups.map((g) => g.id)).toEqual([
-      'home',
-      'command-center',
-      'gamification',
-      'help',
-    ]);
+    expect(employeePicGroups.map((g) => g.id)).toEqual(['pengelola', 'gamification']);
 
     const adminTabs = getUnifiedMobileTabs({
       status: 'active',
@@ -177,8 +208,12 @@ describe('Two-Hub navigation configuration', () => {
       '/employee/leaderboard',
     ]);
 
-    expect(resolveShellHeaderTitle('/home')).toBe('Beranda Utama');
+    expect(resolveShellHeaderTitle('/home')).toBe('Beranda Pengelola');
     expect(resolveShellHeaderTitle('/command-center')).toBe('Command Center');
     expect(resolveShellHeaderTitle('/guidebook')).toBe('Pusat Bantuan');
+    expect(resolveShellHeaderTitle('/reviewer/queue')).toBe('Pengajuan');
+    expect(resolveShellHeaderTitle('/admin/campaigns')).toBe('Program & Reward');
+    expect(resolveShellHeaderTitle('/admin/participants')).toBe('Tim & Akses');
+    expect(resolveShellHeaderTitle('/admin/reports')).toBe('Laporan');
   });
 });

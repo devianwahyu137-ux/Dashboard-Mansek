@@ -156,6 +156,11 @@ export default async function EmployeeWorkspacePage() {
     };
   });
 
+  const rankCounts = new Map<number, number>();
+  for (const entry of leaderboardResult.entries) {
+    rankCounts.set(entry.rank_position, (rankCounts.get(entry.rank_position) ?? 0) + 1);
+  }
+
   const previewRows: LeaderboardDisplayRow[] = leaderboardResult.entries
     .filter((row) => row.total_points > 0)
     .slice(0, 5)
@@ -168,11 +173,12 @@ export default async function EmployeeWorkspacePage() {
       points: row.total_points,
       approvedCount: row.approved_submission_count,
       isCurrentUser: row.is_current_user || row.employee_code === user.employeeCode,
+      isTied: (rankCounts.get(row.rank_position) ?? 0) > 1,
     }));
 
   const isPersonalInTopFive =
     personalRank &&
-    personalRank.total_points > 0 &&
+    (personalRank.total_points !== 0 || personalRank.approved_submission_count > 0) &&
     previewRows.some((row) => row.userId === personalRank.user_id);
 
   return (
@@ -255,17 +261,19 @@ export default async function EmployeeWorkspacePage() {
         <MetricCard
           label="Peringkat Saat Ini"
           value={
-            personalRank && personalRank.total_points > 0
-              ? `#${personalRank.rank_position}`
+            personalRank &&
+            (personalRank.total_points !== 0 || personalRank.approved_submission_count > 0)
+              ? `#${personalRank.rank_position}${(rankCounts.get(personalRank.rank_position) ?? 0) > 1 ? ' (Seri)' : ''}`
               : isEligibleForCurrent
                 ? 'Belum Berpoin'
                 : '—'
           }
           detail={
-            personalRank && personalRank.total_points > 0
+            personalRank &&
+            (personalRank.total_points !== 0 || personalRank.approved_submission_count > 0)
               ? `${currentCampaign?.title ?? 'Kompetisi aktif'}`
               : isEligibleForCurrent
-                ? 'Terdaftar eligible · siap mengajukan'
+                ? 'Terdaftar di program · siap mengajukan'
                 : 'Belum terdaftar pada peringkat'
           }
           icon={Trophy}
@@ -404,7 +412,9 @@ export default async function EmployeeWorkspacePage() {
                       <LeaderboardRowItem key={row.userId} row={row} />
                     ))}
                   </div>
-                  {personalRank && personalRank.total_points > 0 && !isPersonalInTopFive ? (
+                  {personalRank &&
+                  (personalRank.total_points !== 0 || personalRank.approved_submission_count > 0) &&
+                  !isPersonalInTopFive ? (
                     <div className="border-t border-border/80 pt-2">
                       <LeaderboardRowItem
                         row={{
@@ -415,6 +425,7 @@ export default async function EmployeeWorkspacePage() {
                           regionName: personalRank.region_name,
                           points: personalRank.total_points,
                           isCurrentUser: true,
+                          isTied: (rankCounts.get(personalRank.rank_position) ?? 0) > 1,
                         }}
                       />
                     </div>

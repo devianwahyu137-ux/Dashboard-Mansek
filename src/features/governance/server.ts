@@ -318,6 +318,7 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
       `id,campaign_id,activity_id,user_id,region_id,team_id,title,description,occurred_at,declared_metric_value,claimed_points,awarded_points,status,submitted_at,reviewed_at,created_at,profiles(full_name,employee_code),${activityJoin},campaigns(title),regions(name)`,
     )
     .in('status', [...statusFilter])
+    .neq('user_id', user.id)
     .order('submitted_at', { ascending: statusGroup === 'pending', nullsFirst: false })
     .limit(500);
 
@@ -325,28 +326,14 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
   if (opts.campaignId) query = query.eq('campaign_id', opts.campaignId);
   if (opts.categoryId) query = query.eq('activities.category_id', opts.categoryId);
 
-  const [
-    queueRes,
-    pendingCountRes,
-    revisionCountRes,
-    completedCountRes,
-    campaignsRes,
-    regionsRes,
-    categoriesRes,
-  ] = await Promise.all([
+  const [queueRes, countsRes, campaignsRes, regionsRes, categoriesRes] = await Promise.all([
     query,
     supabase
       .from('submissions')
-      .select('id', { count: 'exact', head: true })
-      .in('status', ['submitted', 'under_review']),
-    supabase
-      .from('submissions')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'revision_requested'),
-    supabase
-      .from('submissions')
-      .select('id', { count: 'exact', head: true })
-      .in('status', ['approved', 'rejected']),
+      .select('id,user_id,region_id,team_id,status')
+      .in('status', ['submitted', 'under_review', 'revision_requested', 'approved', 'rejected'])
+      .neq('user_id', user.id)
+      .limit(1000),
     supabase
       .from('campaigns')
       .select('id,title,status')
@@ -363,23 +350,33 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
 
   const isAdmin = roleCodes.includes('ADMIN');
   const reviewerScopes = user.roles.filter((r) => r.roleCode === 'REVIEWER');
-  const allowedRegionIds =
-    !isAdmin && !reviewerScopes.some((s) => s.regionId === null)
-      ? Array.from(
-          new Set(reviewerScopes.map((s) => s.regionId).filter((id): id is string => Boolean(id))),
-        )
-      : null;
+  const effectiveRegionIds = reviewerScopes
+    .map((s) => s.regionId ?? user.regionId)
+    .filter((id): id is string => Boolean(id));
+  const allowedRegionIds = !isAdmin ? Array.from(new Set(effectiveRegionIds)) : null;
 
-  const matchesScope = (rowRegionId: string | null, rowTeamId: string | null): boolean => {
+  const isReviewableRow = (
+    rowUserId: string,
+    rowRegionId: string | null,
+    rowTeamId: string | null,
+  ): boolean => {
+    if (rowUserId === user.id) return false;
     if (isAdmin) return true;
-    return reviewerScopes.some(
-      (scope) =>
-        (scope.regionId === null || scope.regionId === rowRegionId) &&
-        (scope.teamId === null || scope.teamId === rowTeamId),
-    );
+    return reviewerScopes.some((scope) => {
+      const effectiveRegionId = scope.regionId ?? user.regionId;
+      return (
+        Boolean(effectiveRegionId && effectiveRegionId === rowRegionId) &&
+        (scope.teamId === null || scope.teamId === rowTeamId)
+      );
+    });
   };
 
-  const rawRows = (queueRes.data ?? []).filter((row) => matchesScope(row.region_id, row.team_id));
+  const rawRows = (queueRes.data ?? []).filter((row) =>
+    isReviewableRow(row.user_id, row.region_id, row.team_id),
+  );
+  const scopedCountRows = (countsRes.data ?? []).filter((row) =>
+    isReviewableRow(row.user_id, row.region_id, row.team_id),
+  );
   const filteredRows = searchQuery
     ? rawRows.filter((row) => {
         const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
@@ -396,9 +393,11 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
     : (regionsRes.data ?? []);
 
   const counts = {
-    pending: pendingCountRes.count ?? 0,
-    revision: revisionCountRes.count ?? 0,
-    completed: completedCountRes.count ?? 0,
+    pending: scopedCountRows.filter((r) => r.status === 'submitted' || r.status === 'under_review')
+      .length,
+    revision: scopedCountRows.filter((r) => r.status === 'revision_requested').length,
+    completed: scopedCountRows.filter((r) => r.status === 'approved' || r.status === 'rejected')
+      .length,
     total: filteredRows.length,
   };
 
@@ -437,13 +436,24 @@ export async function getSubmissionReviewDetail(id: string) {
     .eq('id', id)
     .maybeSingle();
 
+  if (data && data.user_id === user.id) {
+    return {
+      data: null,
+      error:
+        'Konflik Kepentingan Diblokir — Anda tidak dapat memeriksa pengajuan milik Anda sendiri.',
+      serverNowMs: Date.now(),
+    };
+  }
+
   if (data && !roleCodes.includes('ADMIN')) {
     const reviewerScopes = user.roles.filter((r) => r.roleCode === 'REVIEWER');
-    const inReviewerScope = reviewerScopes.some(
-      (scope) =>
-        (scope.regionId === null || scope.regionId === data.region_id) &&
-        (scope.teamId === null || scope.teamId === data.team_id),
-    );
+    const inReviewerScope = reviewerScopes.some((scope) => {
+      const effectiveRegionId = scope.regionId ?? user.regionId;
+      return (
+        Boolean(effectiveRegionId && effectiveRegionId === data.region_id) &&
+        (scope.teamId === null || scope.teamId === data.team_id)
+      );
+    });
     if (!inReviewerScope) {
       return { data: null, error: null, serverNowMs: Date.now() };
     }

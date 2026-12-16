@@ -96,8 +96,8 @@ test.describe('AREA 3 V3 Sprint 04 — Unified UX, Visuals, Help Center & Respon
     await loginAs(page, 'admin.demo@area3-demo.invalid');
     await expect(page).toHaveURL(/\/home/);
 
-    await expect(page.getByText(/Modul 1 · Operasional Wilayah/i)).toBeVisible();
-    await expect(page.getByText(/Modul 2 · Kompetisi & Tata Kelola/i)).toBeVisible();
+    await expect(page.getByText(/Command Center Area 3/i)).toBeVisible();
+    await expect(page.getByText(/Ringkasan Pengelolaan Program/i)).toBeVisible();
     await expect(page.getByText(/Beralih ke/i)).toHaveCount(0);
     await assertNoHorizontalOverflow(page, 'admin-home-desktop');
     await page.screenshot({
@@ -119,9 +119,9 @@ test.describe('AREA 3 V3 Sprint 04 — Unified UX, Visuals, Help Center & Respon
       fullPage: false,
     });
 
-    // Admin structured configuration without Control Center eyebrow jargon
+    // Admin structured configuration without jargon
     await page.goto('/admin/campaigns', { waitUntil: 'networkidle' });
-    await expect(page.getByRole('main').getByText('Administrasi Program')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Program & Aturan Poin/i })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'admin-campaigns-desktop');
     await page.screenshot({
       path: join(SCREENSHOT_DIR, '07-admin-campaigns-desktop.png'),
@@ -138,8 +138,8 @@ test.describe('AREA 3 V3 Sprint 04 — Unified UX, Visuals, Help Center & Respon
   }) => {
     await loginAs(page, 'reviewer.jabar@area3-demo.invalid');
     await expect(page).toHaveURL(/\/home/);
-    await expect(page.getByText(/Pusat Tugas Terpadu/i)).toBeVisible();
-    await expect(page.getByText(/Modul 1 · Operasional Wilayah/i)).toBeVisible();
+    await expect(page.getByText(/Beranda Pengelola/i).first()).toBeVisible();
+    await expect(page.getByText(/Command Center Area 3/i)).toBeVisible();
 
     // iPad Portrait (768x1024) on Adaptive Home
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -163,7 +163,7 @@ test.describe('AREA 3 V3 Sprint 04 — Unified UX, Visuals, Help Center & Respon
     // Mobile (390x844) Reviewer Queue -> Detail navigation
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/reviewer/queue', { waitUntil: 'networkidle' });
-    await expect(page.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Pengajuan', exact: true })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'mobile-reviewer-queue');
     await page.screenshot({
       path: join(SCREENSHOT_DIR, '06-reviewer-queue-mobile.png'),

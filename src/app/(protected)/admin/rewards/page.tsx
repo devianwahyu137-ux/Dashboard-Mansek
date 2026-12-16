@@ -38,24 +38,20 @@ export default async function AdminRewardsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Administrasi Program"
-        breadcrumbs={[
-          { label: 'Ringkasan', href: '/admin' },
-          { label: 'Peserta & Reward', href: '/admin/participants' },
-          { label: 'Reward & Distribusi' },
-        ]}
+        eyebrow="Program & Reward"
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Program & Reward' }]}
         title="Reward & Distribusi Apresiasi"
         description="Kelola syarat reward berbasis poin maupun peringkat final, tetapkan penerima yang memenuhi syarat, dan catat status pengiriman."
         actions={
           <Link href="/admin/campaigns" className={buttonVariants({ variant: 'outline' })}>
-            Finalisasi Kompetisi
+            Finalisasi Program
           </Link>
         }
       />
 
       <ControlSubnav
         items={[
-          { label: 'Peserta & Peran', href: '/admin/participants', active: false },
+          { label: 'Daftar Program & Aturan', href: '/admin/campaigns', active: false },
           { label: 'Reward & Distribusi', href: '/admin/rewards', active: true },
         ]}
       />

@@ -15,6 +15,7 @@ import {
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
+import { RegionalAccentMark } from '@/components/arena/illustrations';
 import { FirstUseGuide } from '@/components/help/first-use-guide';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -23,9 +24,12 @@ import { ContentContainer } from '@/components/ui/content-container';
 import { PageHeader } from '@/components/ui/page-header';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { StateBanner } from '@/components/ui/state-banner';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { requireSessionUser } from '@/features/auth/server';
 import { getUnifiedHomeSummary } from '@/features/home/server';
 import { ROLE_LABELS, resolveModuleAccess, resolveV3LandingRoute } from '@/lib/auth/rbac';
+import { formatAuditActionLabel } from '@/lib/presentation/labels';
+import { formatJakartaDateTime } from '@/lib/time/jakarta';
 import { formatPoints } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -33,13 +37,16 @@ export const dynamic = 'force-dynamic';
 export default async function UnifiedHomePage() {
   const user = await requireSessionUser();
   const access = resolveModuleAccess(user);
+  const summary = await getUnifiedHomeSummary(user);
+  const { roles, commandCenter, employee, governance, admin, management } = summary;
+  const hasPengelolaAccess =
+    access.isMultiModule ||
+    roles.some((r) => r === 'ADMIN' || r === 'REVIEWER' || r === 'MANAGEMENT');
 
-  if (!access.isMultiModule) {
+  if (!hasPengelolaAccess) {
     redirect(resolveV3LandingRoute(user));
   }
 
-  const summary = await getUnifiedHomeSummary(user);
-  const { roles, commandCenter, employee, governance, management } = summary;
   const hasEmployee = roles.includes('EMPLOYEE');
   const canReview = roles.includes('REVIEWER') || roles.includes('ADMIN');
   const isAdmin = roles.includes('ADMIN');
@@ -48,14 +55,14 @@ export default async function UnifiedHomePage() {
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Pusat Tugas Terpadu Area 3"
+        eyebrow="Beranda Pengelola"
         title={`Selamat datang, ${user.fullName}`}
-        description="Akses langsung Command Center operasional dan program Gamification Area 3 sesuai hak akun Anda tanpa perlu berpindah mode."
+        description="Pantau operasional wilayah, periksa pengajuan peserta, dan kelola program Area 3 dalam satu portal sesuai kewenangan akun Anda."
         status={
           access.isManagementOnly
-            ? 'Manajemen · Pantau Baca-Saja'
+            ? 'Manajemen · Baca-Saja'
             : access.commandCenterLevel === 'pic'
-              ? 'Multi-Modul · PIC Wilayah'
+              ? 'Pengelola · PIC Wilayah'
               : roles.map((r) => ROLE_LABELS[r]).join(' · ')
         }
         statusVariant={access.isManagementOnly ? 'gold' : 'navy'}
@@ -80,18 +87,19 @@ export default async function UnifiedHomePage() {
                 className={buttonVariants({ variant: hasEmployee ? 'outline' : 'default' })}
               >
                 <CheckSquare className="h-4 w-4" aria-hidden="true" />
-                <span>Antrean Review ({governance?.pendingReviewCount ?? 0})</span>
+                <span>Pengajuan ({governance?.pendingReviewCount ?? 0})</span>
               </Link>
             ) : null}
-            <Link href="/command-center" className={buttonVariants({ variant: 'gold' })}>
-              <Compass className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Command Center</span>
-            </Link>
+            {commandCenter ? (
+              <Link href="/command-center" className={buttonVariants({ variant: 'gold' })}>
+                <Compass className="h-4 w-4" aria-hidden="true" />
+                <span>Buka Command Center</span>
+              </Link>
+            ) : null}
           </div>
         }
       />
 
-      {/* Skippable First-Use Guide */}
       <FirstUseGuide
         userId={user.id}
         hasCommandCenter={access.hasCommandCenter}
@@ -102,12 +110,11 @@ export default async function UnifiedHomePage() {
         isManagementOnly={access.isManagementOnly}
       />
 
-      {/* Actionable Revision or Queue Alert Strips (Concise, Non-Duplicate) */}
       {employee && employee.revisionCount > 0 ? (
         <StateBanner
           tone="warning"
-          title={`${employee.revisionCount} pengajuan Anda menunggu perbaikan`}
-          description="Perbarui rincian atau bukti pengajuan Anda agar dapat ditinjau ulang oleh Reviewer."
+          title={`${employee.revisionCount} pengajuan pribadi menunggu perbaikan`}
+          description="Perbarui rincian atau bukti pengajuan Anda agar dapat ditinjau ulang."
           action={
             <Link
               href="/employee/submissions?status=action_required"
@@ -120,9 +127,8 @@ export default async function UnifiedHomePage() {
         />
       ) : null}
 
-      {/* Two-Module Compact Launchpad */}
       <div className="grid gap-5 lg:grid-cols-2">
-        {/* Module 1: Command Center */}
+        {/* Command Center Card */}
         {commandCenter ? (
           <Card variant="elevated" className="flex flex-col justify-between">
             <CardHeader className="border-b border-border/80 pb-4">
@@ -133,7 +139,7 @@ export default async function UnifiedHomePage() {
                   </div>
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                      Modul 1 · Operasional Wilayah
+                      Operasional Wilayah
                     </p>
                     <CardTitle className="text-base">Command Center Area 3</CardTitle>
                   </div>
@@ -219,14 +225,14 @@ export default async function UnifiedHomePage() {
 
               <div className="flex flex-wrap gap-2 border-t border-border/80 pt-4">
                 <Link href="/command-center" className={buttonVariants({ size: 'sm' })}>
-                  <span>Ringkasan &amp; Matriks</span>
+                  <span>Mission Control Matrix</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/command-center?tab=performa"
                   className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
-                  <span>Performa 4 KPI</span>
+                  <span>Performance Monitor</span>
                 </Link>
                 <Link
                   href="/command-center?tab=agenda"
@@ -239,7 +245,7 @@ export default async function UnifiedHomePage() {
           </Card>
         ) : null}
 
-        {/* Module 2: Gamification & Governance */}
+        {/* Program, Review & Governance Card */}
         <Card variant="elevated" className="flex flex-col justify-between">
           <CardHeader className="border-b border-border/80 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -249,29 +255,76 @@ export default async function UnifiedHomePage() {
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                    Modul 2 · Kompetisi &amp; Tata Kelola
+                    Program, Persetujuan &amp; Poin
                   </p>
-                  <CardTitle className="text-base">Gamification &amp; Verifikasi</CardTitle>
+                  <CardTitle className="text-base">
+                    {admin
+                      ? 'Ringkasan Pengelolaan Program'
+                      : management
+                        ? 'Pemantauan Kinerja Program (Baca-Saja)'
+                        : 'Tugas Verifikasi & Aktivitas Pribadi'}
+                  </CardTitle>
                 </div>
               </div>
               {hasEmployee && employee ? (
                 <Badge variant="gold" className="tabular-nums">
-                  {formatPoints(employee.verifiedPoints)} poin
+                  {formatPoints(employee.verifiedPoints)} poin pribadi
                 </Badge>
               ) : null}
             </div>
           </CardHeader>
 
           <CardContent className="flex flex-1 flex-col justify-between space-y-4 pt-5">
+            {admin ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <Link
+                  href="/reviewer/queue"
+                  className="rounded-lg border border-border bg-elevated/60 p-3 transition-colors hover:border-primary/40"
+                >
+                  <p className="text-[11px] font-semibold text-muted-foreground">Pengajuan Baru</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                    {governance?.pendingReviewCount ?? 0}
+                  </p>
+                </Link>
+                <Link
+                  href="/admin/campaigns"
+                  className="rounded-lg border border-border bg-elevated/60 p-3 transition-colors hover:border-primary/40"
+                >
+                  <p className="text-[11px] font-semibold text-muted-foreground">Program Aktif</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                    {admin.activeCampaigns}
+                  </p>
+                </Link>
+                <Link
+                  href="/admin/participants"
+                  className="rounded-lg border border-border bg-elevated/60 p-3 transition-colors hover:border-primary/40"
+                >
+                  <p className="text-[11px] font-semibold text-muted-foreground">Partisipasi</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                    {admin.participationRate}%
+                  </p>
+                </Link>
+                <Link
+                  href="/admin/rewards"
+                  className="rounded-lg border border-border bg-elevated/60 p-3 transition-colors hover:border-primary/40"
+                >
+                  <p className="text-[11px] font-semibold text-muted-foreground">Antrean Reward</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                    {admin.pendingRewardFulfillments}
+                  </p>
+                </Link>
+              </div>
+            ) : null}
+
             {employee ? (
               <div className="space-y-3 rounded-lg border border-border bg-elevated/60 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Kompetisi Berjalan
+                      Aktivitas Pribadi Saya
                     </p>
                     <p className="truncate text-sm font-semibold text-foreground">
-                      {employee.activeCampaignTitle ?? 'Belum ada kompetisi aktif'}
+                      {employee.activeCampaignTitle ?? 'Belum ada program aktif'}
                     </p>
                   </div>
                   <span className="text-xs font-semibold text-primary dark:text-brand-gold tabular-nums">
@@ -281,7 +334,7 @@ export default async function UnifiedHomePage() {
                   </span>
                 </div>
                 <ProgressBar
-                  label={`${employee.approvedCount} disetujui · ${employee.pendingCount} menunggu verifikasi`}
+                  label={`${employee.approvedCount} disetujui · ${employee.pendingCount} menunggu keputusan`}
                   value={employee.approvedCount}
                   max={Math.max(
                     1,
@@ -292,31 +345,11 @@ export default async function UnifiedHomePage() {
               </div>
             ) : null}
 
-            {governance ? (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/60 p-3.5">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Antrean Persetujuan
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold text-foreground">
-                    {governance.pendingReviewCount} pengajuan siap diputuskan
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {governance.revisionReviewCount} menunggu revisi dari peserta
-                  </p>
-                </div>
-                <Link href="/reviewer/queue" className={buttonVariants({ size: 'sm' })}>
-                  <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Tinjau</span>
-                </Link>
-              </div>
-            ) : null}
-
             {management ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-border bg-elevated/60 p-3">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Partisipasi Kompetisi
+                    Partisipasi Program
                   </p>
                   <p className="mt-1 text-2xl font-bold tracking-tight text-foreground tabular-nums">
                     {management.participationRate}%
@@ -338,11 +371,49 @@ export default async function UnifiedHomePage() {
             ) : null}
 
             <div className="flex flex-wrap gap-2 border-t border-border/80 pt-4">
+              {isAdmin ? (
+                <>
+                  <Link
+                    href="/admin/campaigns"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Program &amp; Reward</span>
+                  </Link>
+                  <Link
+                    href="/admin/participants"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  >
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tim &amp; Akses</span>
+                  </Link>
+                  <Link
+                    href="/admin/reports"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  >
+                    <span>Laporan</span>
+                  </Link>
+                </>
+              ) : null}
+              {isManagement && !isAdmin ? (
+                <>
+                  <Link href="/management" className={buttonVariants({ size: 'sm' })}>
+                    <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Analisis Eksekutif</span>
+                  </Link>
+                  <Link
+                    href="/management/reports"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  >
+                    <span>Laporan &amp; CSV</span>
+                  </Link>
+                </>
+              ) : null}
               {hasEmployee ? (
                 <>
                   <Link href="/employee" className={buttonVariants({ size: 'sm' })}>
                     <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Beranda Poin</span>
+                    <span>Beranda Pribadi</span>
                   </Link>
                   <Link
                     href="/employee/leaderboard"
@@ -352,47 +423,137 @@ export default async function UnifiedHomePage() {
                   </Link>
                 </>
               ) : null}
-              {isAdmin ? (
-                <>
-                  <Link
-                    href="/admin/campaigns"
-                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Kelola Kompetisi</span>
-                  </Link>
-                  <Link
-                    href="/admin/participants"
-                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                  >
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Peserta &amp; Reward</span>
-                  </Link>
-                </>
-              ) : null}
-              {isManagement && !isAdmin ? (
-                <Link href="/management" className={buttonVariants({ size: 'sm' })}>
-                  <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ringkasan Eksekutif</span>
-                </Link>
-              ) : null}
-              {isManagement ? (
-                <Link
-                  href={isAdmin ? '/admin/reports' : '/management/reports'}
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                >
-                  <span>Laporan CSV</span>
-                </Link>
-              ) : null}
             </div>
           </CardContent>
         </Card>
       </div>
 
+      {/* Actionable Pengajuan Queue + Admin Audit Feed (Merged from /reviewer & /admin) */}
+      {governance || admin ? (
+        <div
+          className={
+            governance && admin
+              ? 'grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:items-start'
+              : ''
+          }
+        >
+          {governance ? (
+            <Card className="overflow-hidden">
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border/80 py-4">
+                <div>
+                  <CardTitle className="text-base">
+                    Pengajuan Menunggu Keputusan ({governance.pendingReviewCount})
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    {governance.revisionReviewCount} menunggu revisi ·{' '}
+                    {governance.completedReviewCount} selesai ditinjau dalam wilayah Anda
+                  </p>
+                </div>
+                <Link
+                  href="/reviewer/queue"
+                  className={buttonVariants({
+                    size: 'sm',
+                    variant: governance.pendingReviewCount > 0 ? 'default' : 'outline',
+                  })}
+                >
+                  <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Buka Semua Pengajuan</span>
+                </Link>
+              </CardHeader>
+              <CardContent className="p-0">
+                {governance.pendingPreview.length > 0 ? (
+                  <div className="divide-y divide-border/80">
+                    {governance.pendingPreview.map((item) => (
+                      <Link
+                        key={item.id}
+                        href={`/reviewer/queue?selected=${item.id}`}
+                        className="flex flex-col gap-2 px-5 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {item.title}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span>{item.participantName}</span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <RegionalAccentMark regionName={item.regionName} />
+                              <span>{item.regionName}</span>
+                            </span>
+                            {item.categoryName ? <span>· {item.categoryName}</span> : null}
+                            {item.submittedAt ? (
+                              <span>
+                                · {formatJakartaDateTime(item.submittedAt, user.preferredLocale)}
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <StatusBadge status={item.status} />
+                          <span className="text-xs font-semibold tabular-nums text-foreground">
+                            Estimasi {formatPoints(item.claimedPoints)} poin
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-5 py-6 text-sm text-muted-foreground">
+                    Semua pengajuan dalam cakupan tugas Anda sudah ditinjau.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {admin ? (
+            <Card className="overflow-hidden">
+              <CardHeader className="flex-row items-center justify-between gap-2 border-b border-border/80 py-4">
+                <div>
+                  <CardTitle className="text-base">Aktivitas Audit Terbaru</CardTitle>
+                  {admin.activeCampaignTitle ? (
+                    <p className="text-xs text-muted-foreground">
+                      Program aktif: {admin.activeCampaignTitle}
+                    </p>
+                  ) : null}
+                </div>
+                <Link
+                  href="/admin/audit"
+                  className="inline-flex min-h-9 items-center text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+                >
+                  Lihat audit →
+                </Link>
+              </CardHeader>
+              <CardContent className="p-0">
+                {admin.recentAudit.length > 0 ? (
+                  <div className="divide-y divide-border/80">
+                    {admin.recentAudit.map((entry) => (
+                      <div key={entry.id} className="px-5 py-3 text-xs">
+                        <p className="font-medium text-foreground">
+                          {formatAuditActionLabel(entry.action)}
+                        </p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {entry.actorName ? `${entry.actorName} · ` : ''}
+                          {formatJakartaDateTime(entry.createdAt, user.preferredLocale)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-5 py-6 text-xs text-muted-foreground">
+                    Belum ada catatan aktivitas terbaru.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+
       <p className="text-xs leading-5 text-muted-foreground">
-        <strong>Catatan Tata Kelola:</strong> Checklist kegiatan &amp; angka KPI pada Command Center
-        terpisah dari poin karyawan. Poin resmi hanya ditambahkan pada Point Ledger setelah
-        pengajuan pencapaian disetujui Peninjau.
+        <strong>Catatan Tata Kelola:</strong> Checklist kegiatan dan angka KPI pada Command Center
+        terpisah dari poin karyawan. Poin terverifikasi hanya dicatat setelah pengajuan pencapaian
+        disetujui Peninjau.
       </p>
     </ContentContainer>
   );

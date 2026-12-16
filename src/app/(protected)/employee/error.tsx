@@ -8,5 +8,5 @@ export default function EmployeeError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return <RouteErrorBanner title="Data Participant Hub tidak dapat dimuat" reset={reset} />;
+  return <RouteErrorBanner title="Data Beranda Peserta tidak dapat dimuat" reset={reset} />;
 }

@@ -2,6 +2,7 @@ import { ShieldCheck, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
 import { RewardBadgeSvg } from '@/components/arena/reward-badge-svg';
+import { ControlSubnav } from '@/components/layout/control-subnav';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -88,7 +89,7 @@ function resolveRewardStateInfo(options: {
   }
 
   return {
-    label: 'Target Tercapai — Memenuhi Syarat Evaluasi',
+    label: 'Target Poin Tercapai — Menunggu Evaluasi Admin',
     explanation:
       'Target poin telah tercapai. Penetapan resmi tetap menunggu verifikasi dan pengesahan administrator.',
     svgVariant: 'medal',
@@ -108,8 +109,8 @@ export default async function RewardsPage() {
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Apresiasi & Reward"
-        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Reward' }]}
+        eyebrow="Program & Reward"
+        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Program & Reward' }]}
         title="Reward & Pencapaian Saya"
         description="Pantau syarat poin dan peringkat reward, periode kompetisi terkait, serta status penetapan apresiasi internal Anda."
         actions={
@@ -118,6 +119,14 @@ export default async function RewardsPage() {
             <span>Lihat Klasemen</span>
           </Link>
         }
+      />
+
+      <ControlSubnav
+        ariaLabel="Submenu Program dan Reward"
+        items={[
+          { href: '/employee/campaigns', label: 'Daftar Program', active: false },
+          { href: '/employee/rewards', label: 'Daftar Reward', active: true },
+        ]}
       />
 
       <StateBanner

@@ -2,6 +2,7 @@ import { ClipboardList, Layers, PlusCircle, SlidersHorizontal, Users } from 'luc
 import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
+import { ControlSubnav } from '@/components/layout/control-subnav';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
@@ -47,15 +48,22 @@ export default async function AdminCampaignsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Administrasi Program"
-        breadcrumbs={[{ label: 'Ringkasan', href: '/admin' }, { label: 'Kelola Kompetisi' }]}
-        title="Kelola Kompetisi & Aturan Poin"
-        description="Atur periode kompetisi, template aktivitas & skor demo, pratinjau sebelum aktivasi, serta kepesertaan tanpa menyentuh kode."
+        eyebrow="Program & Reward"
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Program & Reward' }]}
+        title="Program & Aturan Poin"
+        description="Atur periode kompetisi, aktivitas & aturan poin, pratinjau sebelum aktivasi, serta kepesertaan tanpa menyentuh kode."
         actions={
           <Link href="/admin/rewards" className={buttonVariants({ variant: 'outline' })}>
-            Atur Syarat Reward
+            Kelola Reward &amp; Distribusi
           </Link>
         }
+      />
+
+      <ControlSubnav
+        items={[
+          { label: 'Daftar Program & Aturan', href: '/admin/campaigns', active: true },
+          { label: 'Reward & Distribusi', href: '/admin/rewards', active: false },
+        ]}
       />
 
       {result.error ? (

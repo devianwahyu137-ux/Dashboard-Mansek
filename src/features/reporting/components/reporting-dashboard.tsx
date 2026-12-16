@@ -203,24 +203,31 @@ export function ReportingDashboard({ basePath, result }: ReportingDashboardProps
     <ContentContainer variant="wide" className="space-y-7">
       <PageHeader
         eyebrow={headerEyebrow}
-        breadcrumbs={[{ label: 'Ringkasan', href: basePath }, { label: 'Laporan' }]}
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Laporan' }]}
         title="Laporan Kinerja & Operasi Area 3"
         description="Analisis partisipasi, laju persetujuan, kinerja wilayah, dan ekspor CSV aman sesuai filter aktif."
         status={basePath === '/management' ? 'Akses Baca-Saja' : undefined}
         statusVariant="navy"
         actions={
-          <a
-            href={
-              exportQuery.toString()
-                ? `/api/reports/submissions?${exportQuery.toString()}`
-                : '/api/reports/submissions'
-            }
-            download
-            className={buttonVariants({ size: 'default' })}
-          >
-            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            <span>Ekspor CSV Aman</span>
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {basePath === '/admin' ? (
+              <Link href="/admin/audit" className={buttonVariants({ variant: 'outline' })}>
+                Jejak Audit &amp; Koreksi
+              </Link>
+            ) : null}
+            <a
+              href={
+                exportQuery.toString()
+                  ? `/api/reports/submissions?${exportQuery.toString()}`
+                  : '/api/reports/submissions'
+              }
+              download
+              className={buttonVariants({ size: 'default' })}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span>Ekspor CSV Aman</span>
+            </a>
+          </div>
         }
       />
 
@@ -228,7 +235,7 @@ export function ReportingDashboard({ basePath, result }: ReportingDashboardProps
         <ControlSubnav
           items={[
             { label: 'Laporan Area 3', href: '/admin/reports', active: true },
-            { label: 'Audit & Penyesuaian Poin', href: '/admin/audit', active: false },
+            { label: 'Jejak Audit & Koreksi Poin', href: '/admin/audit', active: false },
           ]}
         />
       ) : null}

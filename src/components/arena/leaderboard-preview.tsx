@@ -14,6 +14,7 @@ export interface LeaderboardDisplayRow {
   points: number;
   approvedCount?: number;
   isCurrentUser?: boolean;
+  isTied?: boolean;
 }
 
 const PODIUM_TIER_STYLES: Record<
@@ -60,7 +61,7 @@ export function LeaderboardRowItem({ row }: { row: LeaderboardDisplayRow }) {
       <div className="flex min-w-0 items-center gap-3">
         <span
           className={cn(
-            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums',
+            'inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-semibold tabular-nums',
             row.rank === 1
               ? 'border border-brand-gold/50 bg-accent text-accent-foreground'
               : row.rank === 2
@@ -73,6 +74,7 @@ export function LeaderboardRowItem({ row }: { row: LeaderboardDisplayRow }) {
           )}
         >
           #{row.rank}
+          {row.isTied ? ' (Seri)' : ''}
         </span>
         <div
           aria-hidden="true"

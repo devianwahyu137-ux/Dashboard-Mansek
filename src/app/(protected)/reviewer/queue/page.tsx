@@ -95,9 +95,9 @@ export default async function ReviewerQueuePage({
     <ContentContainer variant="wide" className="space-y-5">
       <PageHeader
         eyebrow="Verifikasi Pencapaian"
-        breadcrumbs={[{ label: 'Ringkasan', href: '/reviewer' }, { label: 'Pusat Persetujuan' }]}
-        title="Pusat Persetujuan Pengajuan"
-        description="Periksa klaim, bukti aktivitas, serta poin terhitung secara berdampingan tanpa berpindah halaman."
+        breadcrumbs={[{ label: 'Beranda', href: '/home' }, { label: 'Pengajuan' }]}
+        title="Pengajuan Peserta"
+        description="Periksa pengajuan, bukti aktivitas, dan hasil verifikasi poin dalam satu tampilan."
         status={
           result.counts.pending > 0 ? `${result.counts.pending} Antrean Baru` : 'Antrean Bersih'
         }
@@ -331,7 +331,9 @@ export default async function ReviewerQueuePage({
               </div>
             ) : null}
 
-            {detailResult.data ? (
+            {detailResult.error ? (
+              <StateBanner tone="error" description={detailResult.error} />
+            ) : detailResult.data ? (
               <SubmissionDetailPanel
                 key={detailResult.data.id}
                 submission={detailResult.data}

@@ -11,6 +11,7 @@ import Link from 'next/link';
 
 import { CompetitionCategoryGrid } from '@/components/arena/category-cards';
 import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
+import { ControlSubnav } from '@/components/layout/control-subnav';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -181,10 +182,10 @@ export default async function CampaignsPage() {
   return (
     <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
-        eyebrow="Kompetisi"
-        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Kompetisi' }]}
+        eyebrow="Program & Reward"
+        breadcrumbs={[{ label: 'Beranda', href: '/employee' }, { label: 'Program & Reward' }]}
         title="Kompetisi AREA 3"
-        description="Jelajahi kompetisi berjalan, kategori pencapaian yang tersedia, ketentuan kelayakan, serta target reward aktif."
+        description="Jelajahi program berjalan, kategori pencapaian yang tersedia, ketentuan kepesertaan, serta target reward aktif."
         actions={
           !isSingleFeaturedActive && featuredCampaign?.status === 'active' && isFeaturedEligible ? (
             <Link
@@ -196,6 +197,14 @@ export default async function CampaignsPage() {
             </Link>
           ) : undefined
         }
+      />
+
+      <ControlSubnav
+        ariaLabel="Submenu Program dan Reward"
+        items={[
+          { href: '/employee/campaigns', label: 'Daftar Program', active: true },
+          { href: '/employee/rewards', label: 'Daftar Reward', active: false },
+        ]}
       />
 
       {catalog.error ? (

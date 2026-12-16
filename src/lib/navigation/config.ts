@@ -2,7 +2,6 @@ import {
   type AuthorizedUser,
   canViewCommandCenter,
   getUniqueRoleCodes,
-  resolveCommandCenterAccessLevel,
   resolveModuleAccess,
   ROLE_HOME_ROUTES,
   type RoleCode,
@@ -62,8 +61,8 @@ export const PARTICIPANT_NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'competitions',
     href: '/employee/campaigns',
-    label: 'Kompetisi',
-    shortLabel: 'Kompetisi',
+    label: 'Program & Reward',
+    shortLabel: 'Program',
     icon: 'compass',
     matchPrefixes: ['/employee/campaigns', '/employee/rewards'],
   },
@@ -78,8 +77,8 @@ export const PARTICIPANT_NAV_ITEMS: readonly NavItemConfig[] = [
   {
     id: 'my-activities',
     href: '/employee/submissions',
-    label: 'Aktivitas Saya',
-    shortLabel: 'Aktivitas',
+    label: 'Pengajuan Saya',
+    shortLabel: 'Pengajuan',
     icon: 'activity',
     matchPrefixes: ['/employee/submissions'],
     excludePrefixes: ['/employee/submissions/new'],
@@ -87,9 +86,9 @@ export const PARTICIPANT_NAV_ITEMS: readonly NavItemConfig[] = [
 ];
 
 export function resolveControlCenterHome(roles: readonly RoleCode[]): string | null {
-  if (roles.includes('ADMIN')) return ROLE_HOME_ROUTES.ADMIN;
-  if (roles.includes('MANAGEMENT')) return ROLE_HOME_ROUTES.MANAGEMENT;
-  if (roles.includes('REVIEWER')) return ROLE_HOME_ROUTES.REVIEWER;
+  if (roles.includes('ADMIN') || roles.includes('MANAGEMENT') || roles.includes('REVIEWER')) {
+    return '/home';
+  }
   return null;
 }
 
@@ -98,8 +97,8 @@ export function getAuthorizedHubLinks(roles: readonly RoleCode[]): HubLink[] {
   if (roles.includes('EMPLOYEE')) {
     hubs.push({
       id: 'participant',
-      label: 'Participant Hub',
-      subtitle: 'Kompetisi & Pencapaian',
+      label: 'Portal Karyawan',
+      subtitle: 'Program & Pencapaian',
       href: ROLE_HOME_ROUTES.EMPLOYEE,
     });
   }
@@ -107,11 +106,11 @@ export function getAuthorizedHubLinks(roles: readonly RoleCode[]): HubLink[] {
   if (controlHome) {
     hubs.push({
       id: 'control',
-      label: 'Control Center',
+      label: 'Portal Pengelola',
       subtitle: roles.includes('ADMIN')
-        ? 'Operasional & Governance'
+        ? 'Operasional & Pengaturan'
         : roles.includes('MANAGEMENT')
-          ? 'Ringkasan Eksekutif'
+          ? 'Pemantauan & Laporan'
           : 'Verifikasi Pengajuan',
       href: controlHome,
     });
@@ -149,53 +148,45 @@ export function getOperationalCommandNavItem(
   }
   return {
     ...COMMAND_CENTER_NAV_ITEM,
-    label:
-      resolveCommandCenterAccessLevel(user) === 'pic' ? 'Command Center (PIC)' : 'Command Center',
+    label: 'Command Center',
   };
 }
+
+const PENGELOLA_HOME_NAV_ITEM: NavItemConfig = {
+  id: 'pengelola-home',
+  href: '/home',
+  label: 'Beranda',
+  shortLabel: 'Beranda',
+  icon: 'home',
+  matchPrefixes: ['/home', '/admin', '/reviewer', '/management'],
+  excludePrefixes: [
+    '/admin/campaigns',
+    '/admin/rewards',
+    '/admin/participants',
+    '/admin/audit',
+    '/admin/reports',
+    '/reviewer/queue',
+    '/management/reports',
+  ],
+};
 
 export function getControlCenterNavItems(roles: readonly RoleCode[]): NavItemConfig[] {
   const isAdmin = roles.includes('ADMIN');
   const isReviewer = roles.includes('REVIEWER');
   const isManagement = roles.includes('MANAGEMENT');
 
-  const items: NavItemConfig[] = [];
-
-  if (isAdmin) {
-    items.push({
-      id: 'cc-overview',
-      href: '/admin',
-      label: 'Ringkasan',
-      shortLabel: 'Ringkasan',
-      icon: 'barChart',
-      exact: true,
-    });
-  } else if (isManagement) {
-    items.push({
-      id: 'cc-overview',
-      href: '/management',
-      label: 'Ringkasan',
-      shortLabel: 'Ringkasan',
-      icon: 'barChart',
-      exact: true,
-    });
-  } else if (isReviewer) {
-    items.push({
-      id: 'cc-overview',
-      href: '/reviewer',
-      label: 'Ringkasan',
-      shortLabel: 'Ringkasan',
-      icon: 'barChart',
-      exact: true,
-    });
+  if (!isAdmin && !isReviewer && !isManagement) {
+    return [];
   }
+
+  const items: NavItemConfig[] = [PENGELOLA_HOME_NAV_ITEM];
 
   if (isReviewer || isAdmin) {
     items.push({
       id: 'cc-review',
       href: '/reviewer/queue',
-      label: 'Review Pengajuan',
-      shortLabel: 'Review',
+      label: 'Pengajuan',
+      shortLabel: 'Pengajuan',
       icon: 'checkSquare',
       matchPrefixes: ['/reviewer/queue'],
     });
@@ -205,18 +196,18 @@ export function getControlCenterNavItems(roles: readonly RoleCode[]): NavItemCon
     items.push({
       id: 'cc-campaigns',
       href: '/admin/campaigns',
-      label: 'Kelola Kompetisi',
-      shortLabel: 'Kompetisi',
+      label: 'Program & Reward',
+      shortLabel: 'Program',
       icon: 'clipboard',
-      matchPrefixes: ['/admin/campaigns'],
+      matchPrefixes: ['/admin/campaigns', '/admin/rewards'],
     });
     items.push({
       id: 'cc-participants-rewards',
       href: '/admin/participants',
-      label: 'Peserta & Reward',
-      shortLabel: 'Peserta',
+      label: 'Tim & Akses',
+      shortLabel: 'Tim',
       icon: 'users',
-      matchPrefixes: ['/admin/participants', '/admin/rewards'],
+      matchPrefixes: ['/admin/participants', '/admin/audit'],
     });
     items.push({
       id: 'cc-reports',
@@ -224,7 +215,7 @@ export function getControlCenterNavItems(roles: readonly RoleCode[]): NavItemCon
       label: 'Laporan',
       shortLabel: 'Laporan',
       icon: 'fileText',
-      matchPrefixes: ['/admin/reports', '/admin/audit'],
+      matchPrefixes: ['/admin/reports'],
     });
   } else if (isManagement) {
     items.push({
@@ -268,7 +259,7 @@ export const HELP_CENTER_NAV_ITEM: NavItemConfig = {
   matchPrefixes: ['/guidebook'],
 };
 
-/** Unified permission-driven task navigation (removes forced Participant/Control hub switching). */
+/** Unified permission-driven two-portal navigation (Employee & Pengelola). */
 export function getUnifiedTaskNavGroups(
   user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
 ): NavTaskGroup[] {
@@ -277,75 +268,56 @@ export function getUnifiedTaskNavGroups(
   const access = resolveModuleAccess(user);
   const groups: NavTaskGroup[] = [];
 
-  if (access.isMultiModule) {
+  const operationalItem = getOperationalCommandNavItem(user);
+  const isPureEmployee =
+    roles.length === 1 && roles[0] === 'EMPLOYEE' && !operationalItem && !access.isMultiModule;
+
+  if (isPureEmployee) {
     groups.push({
-      id: 'home',
-      label: 'Utama',
-      items: [
-        {
-          id: 'unified-home',
-          href: '/home',
-          label: 'Beranda Utama',
-          shortLabel: 'Beranda',
-          icon: 'home',
-          exact: true,
-        },
-      ],
+      id: 'gamification',
+      label: 'Menu Karyawan',
+      items: [...PARTICIPANT_NAV_ITEMS],
     });
+    return groups;
   }
 
-  const operationalItem = getOperationalCommandNavItem(user);
+  const controlItems = getControlCenterNavItems(roles);
+  const pengelolaItems: NavItemConfig[] = [];
+  const homeItem = controlItems.find((i) => i.id === 'pengelola-home') ?? PENGELOLA_HOME_NAV_ITEM;
+  if (access.isMultiModule || controlItems.length > 0) {
+    pengelolaItems.push(homeItem);
+  }
   if (operationalItem) {
+    pengelolaItems.push(operationalItem);
+  }
+  for (const item of controlItems) {
+    if (item.id !== 'pengelola-home') {
+      pengelolaItems.push(item);
+    }
+  }
+
+  if (pengelolaItems.length > 0) {
     groups.push({
-      id: 'command-center',
-      label: 'Operasional Wilayah',
-      items: [operationalItem],
+      id: 'pengelola',
+      label: 'Portal Pengelola',
+      items: pengelolaItems,
     });
   }
 
   if (roles.includes('EMPLOYEE')) {
     groups.push({
       id: 'gamification',
-      label: 'Pencapaian & Poin',
+      label: 'Aktivitas Pribadi',
       items: [
         {
-          id: 'gamif-home',
-          href: '/employee',
-          label: access.isMultiModule ? 'Ringkasan Poin' : 'Beranda',
-          shortLabel: 'Beranda',
-          icon: 'home',
-          exact: true,
+          ...PARTICIPANT_NAV_ITEMS[0]!,
+          id: 'emp-home',
+          label: 'Beranda Pribadi',
         },
         ...PARTICIPANT_NAV_ITEMS.slice(1),
       ],
     });
   }
-
-  const controlItems = getControlCenterNavItems(roles);
-  if (controlItems.length > 0) {
-    groups.push({
-      id: 'governance',
-      label: 'Verifikasi & Kelola',
-      items: controlItems.map((item) => {
-        if (item.id === 'cc-home' && roles.includes('ADMIN')) {
-          return { ...item, label: 'Ringkasan Admin', shortLabel: 'Admin' };
-        }
-        if (item.id === 'cc-home' && roles.includes('MANAGEMENT') && !roles.includes('ADMIN')) {
-          return { ...item, label: 'Ringkasan Eksekutif', shortLabel: 'Eksekutif' };
-        }
-        if (item.id === 'cc-home' && roles.includes('REVIEWER')) {
-          return { ...item, label: 'Ringkasan Peninjau', shortLabel: 'Peninjau' };
-        }
-        return item;
-      }),
-    });
-  }
-
-  groups.push({
-    id: 'help',
-    label: 'Panduan',
-    items: [HELP_CENTER_NAV_ITEM],
-  });
 
   return groups;
 }
@@ -357,6 +329,7 @@ export function getUnifiedMobileTabs(
   if (user.status !== 'active') return [];
   const roles = getUniqueRoleCodes(user);
   const access = resolveModuleAccess(user);
+  const operationalItem = getOperationalCommandNavItem(user);
 
   const isPureEmployee = roles.length === 1 && roles[0] === 'EMPLOYEE' && !access.isMultiModule;
   if (isPureEmployee) {
@@ -369,20 +342,13 @@ export function getUnifiedMobileTabs(
     ];
   }
 
-  const tabs: NavItemConfig[] = [];
-
-  if (access.isMultiModule) {
-    tabs.push({
+  const tabs: NavItemConfig[] = [
+    {
+      ...PENGELOLA_HOME_NAV_ITEM,
       id: 'unified-home',
-      href: '/home',
-      label: 'Beranda',
-      shortLabel: 'Beranda',
-      icon: 'home',
-      exact: true,
-    });
-  }
+    },
+  ];
 
-  const operationalItem = getOperationalCommandNavItem(user);
   if (operationalItem) {
     tabs.push({ ...operationalItem, shortLabel: 'Command' });
   }
@@ -395,10 +361,10 @@ export function getUnifiedMobileTabs(
     tabs.push({
       id: 'm-review',
       href: '/reviewer/queue',
-      label: 'Antrean Review',
-      shortLabel: 'Review',
+      label: 'Pengajuan',
+      shortLabel: 'Pengajuan',
       icon: 'checkSquare',
-      matchPrefixes: ['/reviewer'],
+      matchPrefixes: ['/reviewer/queue'],
     });
   }
 
@@ -406,30 +372,22 @@ export function getUnifiedMobileTabs(
     tabs.push({
       id: 'm-campaigns',
       href: '/admin/campaigns',
-      label: 'Kompetisi',
-      shortLabel: 'Kompetisi',
+      label: 'Program & Reward',
+      shortLabel: 'Program',
       icon: 'clipboard',
-      matchPrefixes: ['/admin/campaigns'],
+      matchPrefixes: ['/admin/campaigns', '/admin/rewards'],
     });
     tabs.push({
-      id: 'm-participants',
-      href: '/admin/participants',
-      label: 'Peserta',
-      shortLabel: 'Peserta',
-      icon: 'users',
-      matchPrefixes: ['/admin/participants', '/admin/rewards'],
+      id: 'm-reports',
+      href: '/admin/reports',
+      label: 'Laporan',
+      shortLabel: 'Laporan',
+      icon: 'fileText',
+      matchPrefixes: ['/admin/reports'],
     });
   }
 
-  if (roles.includes('MANAGEMENT')) {
-    tabs.push({
-      id: 'm-mgmt',
-      href: '/management',
-      label: 'Eksekutif',
-      shortLabel: 'Eksekutif',
-      icon: 'barChart',
-      exact: true,
-    });
+  if (roles.includes('MANAGEMENT') && !roles.includes('ADMIN')) {
     tabs.push({
       id: 'm-reports',
       href: '/management/reports',
@@ -445,12 +403,18 @@ export function getUnifiedMobileTabs(
     tabs.push(PARTICIPANT_NAV_ITEMS[3]!);
   }
 
-  tabs.push(HELP_CENTER_NAV_ITEM);
   return tabs.slice(0, 5);
 }
 
 export function resolveShellHeaderTitle(pathname: string): string {
-  if (pathname === '/home') return 'Beranda Utama';
+  if (
+    pathname === '/home' ||
+    pathname === '/admin' ||
+    pathname === '/reviewer' ||
+    pathname === '/management'
+  ) {
+    return 'Beranda Pengelola';
+  }
   if (pathname === '/command-center' || pathname.startsWith('/command-center/')) {
     return 'Command Center';
   }
@@ -460,9 +424,22 @@ export function resolveShellHeaderTitle(pathname: string): string {
   if (pathname === '/profile' || pathname === '/employee/profile') {
     return 'Profil & Preferensi';
   }
-  if (pathname.startsWith('/employee')) return 'Pencapaian & Poin';
-  if (pathname.startsWith('/reviewer')) return 'Verifikasi Pencapaian';
-  if (pathname.startsWith('/admin')) return 'Administrasi Program';
-  if (pathname.startsWith('/management')) return 'Ringkasan Eksekutif';
+  if (pathname.startsWith('/reviewer/queue')) return 'Pengajuan';
+  if (pathname.startsWith('/admin/campaigns') || pathname.startsWith('/admin/rewards')) {
+    return 'Program & Reward';
+  }
+  if (pathname.startsWith('/admin/participants') || pathname.startsWith('/admin/audit')) {
+    return 'Tim & Akses';
+  }
+  if (pathname.startsWith('/admin/reports') || pathname.startsWith('/management/reports')) {
+    return 'Laporan';
+  }
+  if (pathname === '/employee') return 'Beranda Karyawan';
+  if (pathname.startsWith('/employee/campaigns') || pathname.startsWith('/employee/rewards')) {
+    return 'Program & Reward';
+  }
+  if (pathname.startsWith('/employee/leaderboard')) return 'Klasemen';
+  if (pathname.startsWith('/employee/submissions')) return 'Pengajuan Saya';
+  if (pathname.startsWith('/employee')) return 'Portal Karyawan';
   return 'AREA 3 Platform';
 }

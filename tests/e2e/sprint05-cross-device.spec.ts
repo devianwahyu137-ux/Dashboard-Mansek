@@ -111,7 +111,7 @@ test.describe('AREA 3 V3 Sprint 05 — Cross-Device, Dual-Engine & Performance M
     await page.context().clearCookies();
     await loginAs(page, 'admin.demo@area3-demo.invalid');
     await expect(page).toHaveURL(/\/home/);
-    await expect(page.getByText(/Pusat Tugas Terpadu/i)).toBeVisible();
+    await expect(page.getByText(/Beranda Pengelola/i).first()).toBeVisible();
 
     const perfReadings: Array<{ route: string; domReadyMs: number | null; loadMs: number | null }> =
       [];

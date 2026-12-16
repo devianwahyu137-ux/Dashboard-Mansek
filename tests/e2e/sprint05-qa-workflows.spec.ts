@@ -82,7 +82,7 @@ test.describe('AREA 3 V3 Sprint 05 — Independent E2E Workflows, Edge Cases & M
     try {
       await expect(dimas1.page).toHaveURL(/\/home/);
       await dimas1.page
-        .getByRole('link', { name: /Review Pengajuan|Antrean Review/i })
+        .getByRole('link', { name: /^Pengajuan(\s*\(\d+\))?$/i })
         .first()
         .click();
       await expect(dimas1.page).toHaveURL(/\/reviewer\/queue/);
@@ -146,7 +146,7 @@ test.describe('AREA 3 V3 Sprint 05 — Independent E2E Workflows, Edge Cases & M
 
       // Seamless module switch without re-login to Command Center -> updates stay decoupled from points
       await dimas2.page
-        .getByRole('link', { name: /Command Center \(PIC\)/i })
+        .getByRole('link', { name: /^Command Center$/i })
         .first()
         .click();
       await expect(dimas2.page).toHaveURL(/\/command-center/);
@@ -168,8 +168,10 @@ test.describe('AREA 3 V3 Sprint 05 — Independent E2E Workflows, Edge Cases & M
 
       await sintaAfter.page.goto('/employee/leaderboard', { waitUntil: 'networkidle' });
       // Verify deterministic tie-break (Sinta 150 pts / 2 approved beats Bagas 150 pts / 1 approved) + tied #3 ranks
-      await expect(sintaAfter.page.getByText('#1 · 150 poin')).toBeVisible();
-      expect(await sintaAfter.page.getByRole('cell', { name: '#3', exact: true }).count()).toBe(2);
+      await expect(sintaAfter.page.getByText(/#1\b.*150 poin/)).toBeVisible();
+      expect(
+        await sintaAfter.page.getByRole('cell', { name: '#3 (Seri)', exact: true }).count(),
+      ).toBe(2);
 
       await sintaAfter.page.getByLabel(/Cari Peserta/i).fill('zzz-tidak-ada-qa');
       await sintaAfter.page.getByRole('button', { name: /Tampilkan/i }).click();
@@ -342,7 +344,7 @@ test.describe('AREA 3 V3 Sprint 05 — Independent E2E Workflows, Edge Cases & M
 
       // Journey C: Switch directly to Review Queue without logging in again (1 click in sidebar)
       await dimas.page
-        .getByRole('link', { name: /Review Pengajuan/i })
+        .getByRole('link', { name: /^Pengajuan$/i })
         .first()
         .click();
       await expect(dimas.page).toHaveURL(/\/reviewer\/queue/);

@@ -77,11 +77,11 @@ export default async function AdminAuditPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Administrasi Program"
+        eyebrow="Tim & Akses"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/admin' },
-          { label: 'Laporan', href: '/admin/reports' },
-          { label: 'Audit & Penyesuaian Poin' },
+          { label: 'Beranda', href: '/home' },
+          { label: 'Tim & Akses', href: '/admin/participants' },
+          { label: 'Jejak Audit & Koreksi Poin' },
         ]}
         title="Jejak Audit & Koreksi Poin Resmi"
         description="Seluruh catatan poin dan log tindakan sensitif disimpan permanen agar riwayat perhitungan tetap transparan. Pembatalan poin menggunakan entri kompensasi tanpa menghapus data lama."
@@ -89,8 +89,8 @@ export default async function AdminAuditPage({
 
       <ControlSubnav
         items={[
-          { label: 'Laporan Area 3', href: '/admin/reports', active: false },
-          { label: 'Audit & Penyesuaian Poin', href: '/admin/audit', active: true },
+          { label: 'Tim & Hak Akses', href: '/admin/participants', active: false },
+          { label: 'Jejak Audit & Koreksi Poin', href: '/admin/audit', active: true },
         ]}
       />
 

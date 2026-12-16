@@ -50,10 +50,10 @@ export default async function ReviewerSubmissionDetailPage({
     return (
       <ContentContainer variant="focused" className="space-y-4">
         <PageHeader
-          eyebrow="Pusat Persetujuan"
+          eyebrow="Verifikasi Pencapaian"
           breadcrumbs={[
-            { label: 'Ringkasan', href: '/reviewer' },
-            { label: 'Antrean', href: backUrl },
+            { label: 'Beranda', href: '/home' },
+            { label: 'Pengajuan', href: backUrl },
             { label: 'Detail' },
           ]}
           title="Pengajuan Tidak Tersedia"
@@ -77,10 +77,10 @@ export default async function ReviewerSubmissionDetailPage({
   return (
     <ContentContainer variant="focused" className="space-y-5">
       <PageHeader
-        eyebrow="Pusat Persetujuan"
+        eyebrow="Verifikasi Pencapaian"
         breadcrumbs={[
-          { label: 'Ringkasan', href: '/reviewer' },
-          { label: 'Antrean', href: backUrl },
+          { label: 'Beranda', href: '/home' },
+          { label: 'Pengajuan', href: backUrl },
           { label: 'Detail Pengajuan' },
         ]}
         title="Pemeriksaan Pengajuan"

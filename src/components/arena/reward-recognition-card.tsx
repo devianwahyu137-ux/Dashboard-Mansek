@@ -63,7 +63,13 @@ export function RewardRecognitionCard({
               className="shrink-0 gap-1"
             >
               <Award className="h-3 w-3" aria-hidden="true" />
-              <span>{awardsCount > 0 ? 'Tercatat' : targetMet ? 'Memenuhi Syarat' : 'Aktif'}</span>
+              <span>
+                {awardsCount > 0
+                  ? 'Penghargaan Tercatat'
+                  : targetMet
+                    ? 'Target Poin Tercapai'
+                    : 'Program Aktif'}
+              </span>
             </Badge>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">{summaryHint}</p>

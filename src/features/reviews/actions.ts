@@ -52,7 +52,7 @@ export async function processReviewAction(
             : rawMsg.includes('not pending')
               ? 'Pengajuan ini sudah diproses sebelumnya.'
               : rawMsg.includes('inactive') || rawMsg.includes('eligible')
-                ? 'Profil peserta sudah nonaktif atau tidak lagi eligible pada kompetisi ini.'
+                ? 'Profil peserta sudah nonaktif atau tidak lagi terdaftar pada kompetisi ini.'
                 : 'Keputusan tidak dapat diproses. Periksa status antrean dan hak akses Anda.';
     return {
       ok: false,
@@ -60,6 +60,7 @@ export async function processReviewAction(
     };
   }
 
+  revalidatePath('/home');
   revalidatePath('/reviewer');
   revalidatePath('/reviewer/queue');
   revalidatePath(`/reviewer/queue/${parsed.data.submissionId}`);
