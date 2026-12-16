@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { RegionalAccentMark } from '@/components/arena/illustrations';
+import { TeamBannerArtwork } from '@/components/arena/team-banner-artwork';
 import { FirstUseGuide } from '@/components/help/first-use-guide';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -47,6 +48,8 @@ export default async function UnifiedHomePage() {
     redirect(resolveV3LandingRoute(user));
   }
 
+  const { isLocalTeamBannerAvailable } = await import('@/lib/assets/team-banner');
+  const hasTeamBanner = isLocalTeamBannerAvailable();
   const hasEmployee = roles.includes('EMPLOYEE');
   const canReview = roles.includes('REVIEWER') || roles.includes('ADMIN');
   const isAdmin = roles.includes('ADMIN');
@@ -99,6 +102,28 @@ export default async function UnifiedHomePage() {
           </div>
         }
       />
+
+      {hasTeamBanner || commandCenter ? (
+        <section
+          aria-label="Sorotan tim operasional Area 3"
+          className="hidden overflow-hidden rounded-xl border border-[#1B3E5D]/25 bg-gradient-to-r from-[#10273D] via-[#153450] to-[#1B3E5D] p-3.5 text-[#F7F5F0] shadow-[var(--surface-shadow)] md:block"
+        >
+          <div className="grid items-center gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E6CE9E]">
+                One Team · Area 3
+              </p>
+              <p className="text-sm font-semibold text-white">
+                Kolaborasi Jabar Juara, Jateng DIY, &amp; Kalimantan
+              </p>
+              <p className="text-xs text-[#F7F5F0]/75">
+                Pantau prioritas wilayah dan putuskan pengajuan peserta dari satu beranda.
+              </p>
+            </div>
+            <TeamBannerArtwork allowPhoto={hasTeamBanner} variant="editorial" />
+          </div>
+        </section>
+      ) : null}
 
       <FirstUseGuide
         userId={user.id}

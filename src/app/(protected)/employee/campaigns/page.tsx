@@ -10,7 +10,6 @@ import {
 import Link from 'next/link';
 
 import { CompetitionCategoryGrid } from '@/components/arena/category-cards';
-import { FeaturedCampaignHero } from '@/components/arena/featured-campaign-hero';
 import { ControlSubnav } from '@/components/layout/control-subnav';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -222,27 +221,82 @@ export default async function CampaignsPage() {
         <div className="space-y-8">
           {isSingleFeaturedActive && featuredCampaign ? (
             <>
-              <FeaturedCampaignHero
-                campaignId={featuredCampaign.id}
-                title={featuredCampaign.title}
-                description={featuredCampaign.description}
-                periodLabel={`${formatJakartaDateOnly(featuredCampaign.starts_at, user.preferredLocale)} – ${formatJakartaDateOnly(featuredCampaign.ends_at, user.preferredLocale)}`}
-                deadlineLabel={formatJakartaDateTime(
-                  featuredCampaign.submission_deadline_at,
-                  user.preferredLocale,
-                )}
-                isDemo={featuredCampaign.is_placeholder_demo}
-                verifiedPoints={verifiedPoints}
-                targetPoints={rewardTarget}
-                targetLabel={
-                  rewardSummary.nextReward
-                    ? `Target Reward: ${rewardSummary.nextReward.title}`
-                    : rewardSummary.targetReward
-                      ? `Target Reward: ${rewardSummary.targetReward.title}`
-                      : 'Kualifikasi Kompetisi Aktif'
-                }
-                categories={categoryCards.map((c) => c.name)}
-              />
+              {/* Program Rules, Deadlines & Kepesertaan Summary (Distinct from Employee Home Hero) */}
+              <Card variant="elevated" className="overflow-hidden border-[#1B3E5D]/20">
+                <div
+                  aria-hidden="true"
+                  className="h-[3px] w-full bg-gradient-to-r from-[#10273D] via-[#C9A66B] to-[#16856E]"
+                />
+                <CardContent className="grid gap-4 pt-5 lg:grid-cols-[minmax(0,1.4fr)_auto] lg:items-center">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={featuredCampaign.status} />
+                      {featuredCampaign.is_placeholder_demo ? (
+                        <Badge variant="gold">Contoh Demo</Badge>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                        {isFeaturedEligible ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                        ) : (
+                          <ShieldAlert
+                            className="h-3.5 w-3.5 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          {isFeaturedEligible ? 'Anda terdaftar sebagai peserta' : 'Peserta khusus'}
+                        </span>
+                      </span>
+                    </div>
+                    <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+                      {featuredCampaign.title}
+                    </h2>
+                    <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+                      {featuredCampaign.description}
+                    </p>
+                    <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1 text-xs text-muted-foreground">
+                      <span>
+                        <strong className="text-foreground">Periode:</strong>{' '}
+                        {formatJakartaDateOnly(featuredCampaign.starts_at, user.preferredLocale)} –{' '}
+                        {formatJakartaDateOnly(featuredCampaign.ends_at, user.preferredLocale)}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <CalendarClock className="h-3.5 w-3.5 text-brand-gold" aria-hidden="true" />
+                        <strong className="text-foreground">Batas Klaim:</strong>{' '}
+                        {formatJakartaDateTime(
+                          featuredCampaign.submission_deadline_at,
+                          user.preferredLocale,
+                        )}
+                      </span>
+                      {rewardTarget ? (
+                        <span>
+                          <strong className="text-foreground">Poin Anda:</strong>{' '}
+                          {formatPoints(verifiedPoints)} / {formatPoints(rewardTarget)} poin
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+                    {isFeaturedEligible ? (
+                      <Link
+                        href={`/employee/submissions/new?campaign=${featuredCampaign.id}`}
+                        className={buttonVariants({ size: 'default' })}
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        <span>Ajukan Pencapaian</span>
+                      </Link>
+                    ) : null}
+                    <Link
+                      href={`/employee/campaigns/${featuredCampaign.id}`}
+                      className={buttonVariants({ variant: 'outline', size: 'default' })}
+                    >
+                      <span>Lihat Aturan Rinci</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
 
               <section aria-label="Kategori dalam kompetisi" className="space-y-3.5">
                 <SectionHeader

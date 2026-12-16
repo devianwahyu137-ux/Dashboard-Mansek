@@ -20,7 +20,8 @@ export type NavIconKey =
   | 'clipboard'
   | 'users'
   | 'fileText'
-  | 'helpCircle';
+  | 'helpCircle'
+  | 'menu';
 
 export interface HubLink {
   id: HubId;
@@ -38,6 +39,7 @@ export interface NavItemConfig {
   exact?: boolean;
   matchPrefixes?: readonly string[];
   excludePrefixes?: readonly string[];
+  action?: 'drawer';
 }
 
 export const PARTICIPANT_PRIMARY_ACTION: NavItemConfig = {
@@ -322,7 +324,7 @@ export function getUnifiedTaskNavGroups(
   return groups;
 }
 
-/** Single compact mobile bottom bar (max 5 taps, zero stacked bars). */
+/** Single compact 4-tab mobile bottom bar (Employee vs Pengelola, zero stacked bars). */
 export function getUnifiedMobileTabs(
   user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
 ): NavItemConfig[] {
@@ -331,14 +333,14 @@ export function getUnifiedMobileTabs(
   const access = resolveModuleAccess(user);
   const operationalItem = getOperationalCommandNavItem(user);
 
-  const isPureEmployee = roles.length === 1 && roles[0] === 'EMPLOYEE' && !access.isMultiModule;
+  const isPureEmployee =
+    roles.length === 1 && roles[0] === 'EMPLOYEE' && !operationalItem && !access.isMultiModule;
   if (isPureEmployee) {
     return [
-      PARTICIPANT_NAV_ITEMS[0]!,
-      PARTICIPANT_NAV_ITEMS[1]!,
-      PARTICIPANT_PRIMARY_ACTION,
-      PARTICIPANT_NAV_ITEMS[2]!,
-      PARTICIPANT_NAV_ITEMS[3]!,
+      { ...PARTICIPANT_NAV_ITEMS[0]!, label: 'Beranda', shortLabel: 'Beranda' },
+      { ...PARTICIPANT_NAV_ITEMS[1]!, label: 'Program', shortLabel: 'Program' },
+      { ...PARTICIPANT_NAV_ITEMS[2]!, label: 'Klasemen', shortLabel: 'Klasemen' },
+      { ...PARTICIPANT_NAV_ITEMS[3]!, label: 'Aktivitas', shortLabel: 'Aktivitas' },
     ];
   }
 
@@ -350,11 +352,20 @@ export function getUnifiedMobileTabs(
   ];
 
   if (operationalItem) {
-    tabs.push({ ...operationalItem, shortLabel: 'Command' });
-  }
-
-  if (roles.includes('EMPLOYEE') && !roles.includes('ADMIN')) {
-    tabs.push(PARTICIPANT_PRIMARY_ACTION);
+    tabs.push({
+      ...operationalItem,
+      label: 'Operasi',
+      shortLabel: 'Operasi',
+    });
+  } else if (roles.includes('MANAGEMENT')) {
+    tabs.push({
+      id: 'm-mgmt',
+      href: '/management',
+      label: 'Analisis',
+      shortLabel: 'Analisis',
+      icon: 'barChart',
+      exact: true,
+    });
   }
 
   if (roles.includes('ADMIN') || roles.includes('REVIEWER')) {
@@ -366,28 +377,7 @@ export function getUnifiedMobileTabs(
       icon: 'checkSquare',
       matchPrefixes: ['/reviewer/queue'],
     });
-  }
-
-  if (roles.includes('ADMIN')) {
-    tabs.push({
-      id: 'm-campaigns',
-      href: '/admin/campaigns',
-      label: 'Program & Reward',
-      shortLabel: 'Program',
-      icon: 'clipboard',
-      matchPrefixes: ['/admin/campaigns', '/admin/rewards'],
-    });
-    tabs.push({
-      id: 'm-reports',
-      href: '/admin/reports',
-      label: 'Laporan',
-      shortLabel: 'Laporan',
-      icon: 'fileText',
-      matchPrefixes: ['/admin/reports'],
-    });
-  }
-
-  if (roles.includes('MANAGEMENT') && !roles.includes('ADMIN')) {
+  } else if (roles.includes('MANAGEMENT')) {
     tabs.push({
       id: 'm-reports',
       href: '/management/reports',
@@ -396,14 +386,24 @@ export function getUnifiedMobileTabs(
       icon: 'fileText',
       matchPrefixes: ['/management/reports'],
     });
+  } else if (roles.includes('EMPLOYEE')) {
+    tabs.push({
+      ...PARTICIPANT_PRIMARY_ACTION,
+      label: 'Ajukan',
+      shortLabel: 'Ajukan',
+    });
   }
 
-  if (roles.includes('EMPLOYEE')) {
-    tabs.push(PARTICIPANT_NAV_ITEMS[2]!);
-    tabs.push(PARTICIPANT_NAV_ITEMS[3]!);
-  }
+  tabs.push({
+    id: 'mobile-more',
+    href: '#drawer',
+    label: 'Lainnya',
+    shortLabel: 'Lainnya',
+    icon: 'menu',
+    action: 'drawer',
+  });
 
-  return tabs.slice(0, 5);
+  return tabs.slice(0, 4);
 }
 
 export function resolveShellHeaderTitle(pathname: string): string {

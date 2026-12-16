@@ -253,10 +253,10 @@ export default async function EmployeeWorkspacePage() {
         />
       )}
 
-      {/* 2. Non-Redundant Focused Metrics Below Hero */}
+      {/* 2. Compact Personal KPI Strip Below Dominant Points Focal */}
       <section
         aria-label="Ringkasan status pribadi"
-        className="grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
       >
         <MetricCard
           label="Peringkat Saat Ini"
@@ -271,9 +271,9 @@ export default async function EmployeeWorkspacePage() {
           detail={
             personalRank &&
             (personalRank.total_points !== 0 || personalRank.approved_submission_count > 0)
-              ? `${currentCampaign?.title ?? 'Kompetisi aktif'}`
+              ? `${currentCampaign?.title ?? 'Program aktif'}`
               : isEligibleForCurrent
-                ? 'Terdaftar di program · siap mengajukan'
+                ? 'Terdaftar · siap mengajukan'
                 : 'Belum terdaftar pada peringkat'
           }
           icon={Trophy}
@@ -285,27 +285,19 @@ export default async function EmployeeWorkspacePage() {
           }
         />
         <MetricCard
-          label="Menunggu Verifikasi"
-          value={String(inReviewCount)}
+          label="Status Pengajuan"
+          value={`${inReviewCount} Proses · ${approvedCount} Sah`}
           detail={
             revisionCount > 0
-              ? `${revisionCount} perlu revisi · lihat antrean`
-              : 'Sedang ditinjau Reviewer'
+              ? `${revisionCount} perlu revisi segera`
+              : 'Lacak verifikasi & riwayat klaim'
           }
-          icon={Clock3}
-          accent={revisionCount > 0 ? 'gold' : 'neutral'}
-          href="/employee/submissions?status=in_progress"
+          icon={inReviewCount > 0 || revisionCount > 0 ? Clock3 : CheckCircle2}
+          accent={revisionCount > 0 ? 'gold' : approvedCount > 0 ? 'success' : 'neutral'}
+          href="/employee/submissions"
         />
         <MetricCard
-          label="Pencapaian Disetujui"
-          value={String(approvedCount)}
-          detail="Klaim terverifikasi resmi"
-          icon={CheckCircle2}
-          accent="success"
-          href="/employee/submissions?status=completed"
-        />
-        <MetricCard
-          label="Target Reward"
+          label="Progres Reward"
           value={
             rewardSummary.targetPoints > 0
               ? `${rewardPct}%`
@@ -315,8 +307,8 @@ export default async function EmployeeWorkspacePage() {
             rewardSummary.pointsNeeded > 0
               ? `${formatPoints(rewardSummary.pointsNeeded)} poin lagi ke target`
               : rewardSummary.targetMet
-                ? 'Syarat poin tercapai · tunggu evaluasi'
-                : `${rewardSummary.scopedRewards.length} program reward tersedia`
+                ? 'Target poin tercapai · tunggu evaluasi'
+                : `${rewardSummary.scopedRewards.length} program reward aktif`
           }
           icon={Gift}
           accent="gold"

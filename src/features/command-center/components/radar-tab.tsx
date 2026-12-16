@@ -269,7 +269,7 @@ export function RadarTab({
 
       {/* Calendar + Day Inspector Split */}
       <div className={cn('grid gap-4', compactMode ? 'grid-cols-1' : 'lg:grid-cols-12')}>
-        <Card className={cn(compactMode ? '' : 'lg:col-span-8')}>
+        <Card className={cn('order-2 lg:order-1', compactMode ? '' : 'lg:col-span-8')}>
           <CardContent className="p-3 sm:p-4">
             {/* Desktop/Tablet 7-Col Grid */}
             <div className="hidden md:block">
@@ -418,8 +418,8 @@ export function RadarTab({
           </CardContent>
         </Card>
 
-        {/* Selected Day + Next Actions */}
-        <div className={cn('space-y-4', compactMode ? '' : 'lg:col-span-4')}>
+        {/* Selected Day + Next Actions (Appears first on mobile < lg) */}
+        <div className={cn('order-1 space-y-4 lg:order-2', compactMode ? '' : 'lg:col-span-4')}>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>

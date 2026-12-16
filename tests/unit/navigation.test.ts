@@ -125,13 +125,12 @@ describe('Two-Portal navigation configuration', () => {
         status: 'active',
         roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
         ccPermissions: [],
-      }).map((t) => t.href),
+      }).map((t) => ({ href: t.href, label: t.shortLabel ?? t.label })),
     ).toEqual([
-      '/employee',
-      '/employee/campaigns',
-      '/employee/submissions/new',
-      '/employee/leaderboard',
-      '/employee/submissions',
+      { href: '/employee', label: 'Beranda' },
+      { href: '/employee/campaigns', label: 'Program' },
+      { href: '/employee/leaderboard', label: 'Klasemen' },
+      { href: '/employee/submissions', label: 'Aktivitas' },
     ]);
 
     const adminGroups = getUnifiedTaskNavGroups({
@@ -180,9 +179,18 @@ describe('Two-Portal navigation configuration', () => {
       roles: [{ roleCode: 'ADMIN', regionId: null, teamId: null }],
       ccPermissions: [],
     });
-    expect(adminTabs.length).toBeLessThanOrEqual(5);
-    expect(adminTabs.map((t) => t.href)).toContain('/home');
-    expect(adminTabs.map((t) => t.href)).toContain('/command-center');
+    expect(adminTabs.map((t) => t.shortLabel ?? t.label)).toEqual([
+      'Beranda',
+      'Operasi',
+      'Pengajuan',
+      'Lainnya',
+    ]);
+    expect(adminTabs.map((t) => t.href)).toEqual([
+      '/home',
+      '/command-center',
+      '/reviewer/queue',
+      '#drawer',
+    ]);
 
     const reviewerPicTabs = getUnifiedMobileTabs({
       status: 'active',
@@ -203,9 +211,8 @@ describe('Two-Portal navigation configuration', () => {
     expect(reviewerPicTabs.map((t) => t.href)).toEqual([
       '/home',
       '/command-center',
-      '/employee/submissions/new',
       '/reviewer/queue',
-      '/employee/leaderboard',
+      '#drawer',
     ]);
 
     expect(resolveShellHeaderTitle('/home')).toBe('Beranda Pengelola');

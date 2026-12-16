@@ -88,6 +88,7 @@ const ICONS: Record<NavIconKey, typeof Home> = {
   users: User,
   fileText: FileText,
   helpCircle: HelpCircle,
+  menu: Menu,
 };
 
 const SIDEBAR_STORAGE_KEY = 'area3-sidebar-collapsed';
@@ -430,13 +431,13 @@ export function AppShell({
 
           {/* Main Shell Column */}
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border/80 bg-card/95 px-3.5 backdrop-blur-xs sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-2">
+            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-1.5 border-b border-border/80 bg-card/95 px-2.5 backdrop-blur-xs sm:gap-2 sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-11 w-11 lg:hidden"
+                  className="h-10 w-10 shrink-0 sm:h-11 sm:w-11 lg:hidden"
                   onClick={() => setDrawerOpen(true)}
                   aria-label="Buka menu navigasi"
                   aria-expanded={drawerOpen}
@@ -445,12 +446,11 @@ export function AppShell({
                 </Button>
 
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-brand-gold/40 bg-brand-navy text-[10px] font-bold tracking-wider text-brand-gold md:hidden">
+                  <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-brand-gold/40 bg-brand-navy text-[10px] font-bold tracking-wider text-brand-gold sm:flex md:hidden">
                     A3
                   </span>
-                  <p className="truncate text-sm font-semibold tracking-tight text-foreground">
-                    <span className="min-[360px]:hidden">AREA 3</span>
-                    <span className="hidden min-[360px]:inline">{headerTitle}</span>
+                  <p className="truncate text-[13px] font-semibold tracking-tight text-foreground sm:text-sm">
+                    {headerTitle}
                   </p>
                   {user.regionName ? (
                     <span className="hidden items-center gap-1.5 rounded-md border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-foreground/85 sm:inline-flex">
@@ -467,7 +467,17 @@ export function AppShell({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                {hasEmployeeRole && onEmployeeRoute ? (
+                  <Link
+                    href={PARTICIPANT_PRIMARY_ACTION.href}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-92 md:hidden"
+                  >
+                    <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Ajukan</span>
+                  </Link>
+                ) : null}
+
                 <Link
                   href="/guidebook"
                   aria-label="Pusat Bantuan"
@@ -703,36 +713,39 @@ export function AppShell({
               >
                 {mobileTabs.map((item) => {
                   const Icon = ICONS[item.icon];
+                  if (item.action === 'drawer') {
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setDrawerOpen(true)}
+                        aria-expanded={drawerOpen}
+                        className={cn(
+                          'flex min-h-12 flex-col items-center justify-center gap-1 rounded-md px-1 text-[11px] font-medium transition-colors',
+                          drawerOpen
+                            ? 'font-semibold text-primary dark:text-brand-gold'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
+                      </button>
+                    );
+                  }
                   const isActive = isNavItemActive(pathname, item);
-                  const isPrimaryAction = item.id === PARTICIPANT_PRIMARY_ACTION.id;
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'flex min-h-14 flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] font-medium transition-colors',
-                        isPrimaryAction
+                        'flex min-h-12 flex-col items-center justify-center gap-1 rounded-md px-1 text-[11px] font-medium transition-colors',
+                        isActive
                           ? 'font-semibold text-primary dark:text-brand-gold'
-                          : isActive
-                            ? 'font-semibold text-primary dark:text-brand-gold'
-                            : 'text-muted-foreground hover:text-foreground',
+                          : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
-                      {isPrimaryAction ? (
-                        <span
-                          className={cn(
-                            'flex h-7 w-7 items-center justify-center rounded-full shadow-[var(--surface-shadow)] transition-colors',
-                            isActive
-                              ? 'bg-brand-gold text-[#14283E]'
-                              : 'bg-primary text-primary-foreground',
-                          )}
-                        >
-                          <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                      ) : (
-                        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                      )}
+                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                       <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
                     </Link>
                   );

@@ -256,7 +256,7 @@ export default async function GuidebookHelpCenterPage() {
           <div className="rounded-lg border border-border bg-elevated/55 p-3.5 text-xs">
             <p className="font-semibold text-foreground">Peninjau (Reviewer)</p>
             <p className="mt-1 leading-5 text-muted-foreground">
-              Buka <strong>Antrean Review</strong> → klik item peserta → periksa referensi bukti dan
+              Buka <strong>Pengajuan</strong> → klik item peserta → periksa referensi bukti dan
               estimasi poin → pilih Setujui, Minta Revisi, atau Tolak.
             </p>
           </div>

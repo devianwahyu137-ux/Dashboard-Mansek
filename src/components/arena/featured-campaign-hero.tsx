@@ -37,11 +37,11 @@ export function FeaturedCampaignHero({
   return (
     <section
       aria-label="Kompetisi aktif utama"
-      className="arena-enter relative overflow-hidden rounded-xl border border-primary/20 bg-brand-navy p-4 text-white shadow-[var(--surface-shadow-md)] dark:border-border dark:bg-[#13253D] sm:p-5"
+      className="arena-enter relative overflow-hidden rounded-xl border border-[#1B3E5D]/35 bg-gradient-to-br from-[#10273D] via-[#153350] to-[#1B3E5D] p-4 text-[#F7F5F0] shadow-[var(--surface-shadow-md)] dark:border-border dark:bg-[#112438] sm:p-5"
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-brand-gold"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#C9A66B] via-[#E5C992] to-[#16856E]"
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_auto] lg:items-center lg:gap-6">

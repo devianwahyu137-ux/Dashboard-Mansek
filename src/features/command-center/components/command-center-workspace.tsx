@@ -79,6 +79,7 @@ interface CommandCenterWorkspaceProps {
   currentUserId: string;
   initialTab?: CommandCenterTabKey;
   initialMatrixView?: 'active' | 'archived';
+  hasTeamBanner?: boolean;
 }
 
 export function CommandCenterWorkspace({
@@ -86,6 +87,7 @@ export function CommandCenterWorkspace({
   currentUserId,
   initialTab = 'ringkasan',
   initialMatrixView = 'active',
+  hasTeamBanner = false,
 }: CommandCenterWorkspaceProps) {
   const router = useRouter();
   const { pushToast } = useToast();
@@ -99,6 +101,7 @@ export function CommandCenterWorkspace({
 
   // Visual presentation helpers (user preference state)
   const [showMorMeet, setShowMorMeet] = useState(false);
+  const [commandBannerHidden, setCommandBannerHidden] = useState(false);
   const [privacyVeil, setPrivacyVeil] = useState(false);
   const [watermarkEnabled, setWatermarkEnabled] = useState(false);
   const [watermarkOpacity, setWatermarkOpacity] = useState(14);
@@ -334,50 +337,42 @@ export function CommandCenterWorkspace({
       ) : null}
 
       {presentationMode === 'command' ? (
-        /* COMMAND VIEW: Unified Fullscreen Monitoring Mode using Exact Same Backend State */
+        /* COMMAND VIEW: Fullscreen Cockpit (Top Banner | Left Matrix | Middle 4 KPIs & Alerts | Right Radar & Scorecard) */
         <div
           aria-label="Command View Operasional"
-          className="fixed inset-0 z-40 overflow-y-auto bg-background p-3 sm:p-5"
+          className="fixed inset-0 z-40 overflow-y-auto bg-background p-3 sm:p-4"
         >
-          <div className="mx-auto max-w-[1600px] space-y-4">
+          <div className="mx-auto max-w-[1680px] space-y-3.5">
             {presentationBar}
             {conflictAlertBanner}
-            {showMorMeet ? <MorMeetBanner onClose={() => setShowMorMeet(false)} /> : null}
+            {!commandBannerHidden ? (
+              <MorMeetBanner
+                allowPhoto={hasTeamBanner}
+                onClose={() => setCommandBannerHidden(true)}
+              />
+            ) : null}
 
-            {/* KPI Monitor Strip */}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {overview.kpis.map((kpi) => (
-                <KpiMetricTile
-                  key={kpi.code}
-                  kpi={kpi}
-                  compact
-                  editableRegionIds={capabilities.editableKpiRegionIds}
-                  canEditAnyRegion={canWriteOperational}
-                  onQuickEditRegion={(targetKpi, regionCode) =>
-                    setQuickKpiState({
-                      kpi: targetKpi,
-                      regionCode: regionCode ?? targetKpi.regions[0]?.regionCode ?? 'JABAR_JUARA',
-                    })
-                  }
-                />
-              ))}
-            </div>
-
-            {/* Matrix + Alerts & Radar Split */}
-            <div className="grid gap-4 xl:grid-cols-12">
-              <div className="space-y-3 xl:col-span-8">
+            <div className="grid gap-3.5 xl:grid-cols-12 xl:items-start">
+              {/* LEFT: Mission Control Matrix */}
+              <div className="space-y-3 xl:col-span-6">
                 <div className="rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      Mission Control Matrix (Live Sync)
-                    </h2>
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">
+                        Mission Control Matrix (Live Sync)
+                      </h2>
+                      <p className="text-[11px] text-muted-foreground">
+                        {overview.programs.length} kegiatan aktif · klik status wilayah untuk
+                        perbarui cepat
+                      </p>
+                    </div>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => handleJumpToMatrix({ statusFilter: 'all' })}
                     >
-                      Buka Filter Lengkap di Standard View
+                      Filter Lengkap
                     </Button>
                   </div>
                   <MatrixTab
@@ -396,11 +391,48 @@ export function CommandCenterWorkspace({
                     onSuccess={handleRefresh}
                     onConflict={(msg) => setConflictBanner(msg)}
                     hideDeadlineCol
+                    cockpitCompact
                   />
                 </div>
               </div>
 
-              <div className="space-y-4 xl:col-span-4">
+              {/* MIDDLE: 4 KPI Groups + Priority Alerts */}
+              <div className="space-y-3.5 xl:col-span-3">
+                <div className="rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-foreground">4 KPI Utama Area 3</h2>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        togglePresentationMode('standard');
+                        setActiveTab('performa');
+                      }}
+                    >
+                      Riwayat
+                    </Button>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
+                    {overview.kpis.map((kpi) => (
+                      <KpiMetricTile
+                        key={kpi.code}
+                        kpi={kpi}
+                        compact
+                        editableRegionIds={capabilities.editableKpiRegionIds}
+                        canEditAnyRegion={canWriteOperational}
+                        onQuickEditRegion={(targetKpi, regionCode) =>
+                          setQuickKpiState({
+                            kpi: targetKpi,
+                            regionCode:
+                              regionCode ?? targetKpi.regions[0]?.regionCode ?? 'JABAR_JUARA',
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+
                 <div className="rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
                   <div className="mb-2.5 flex items-center justify-between">
                     <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
@@ -413,7 +445,7 @@ export function CommandCenterWorkspace({
                       size="sm"
                       onClick={() => handleJumpToMatrix({ statusFilter: 'outstanding' })}
                     >
-                      Tindak Lanjut
+                      Semua
                     </Button>
                   </div>
                   <div className="space-y-2">
@@ -428,7 +460,7 @@ export function CommandCenterWorkspace({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <Badge variant={alert.outstandingCount >= 3 ? 'destructive' : 'gold'}>
-                              {alert.outstandingCount} Cakupan Belum Tuntas
+                              {alert.outstandingCount} Terbuka
                             </Badge>
                             <span className="text-[11px] text-muted-foreground">
                               {prog?.deadlineLabel ?? alert.portfolioName}
@@ -441,6 +473,37 @@ export function CommandCenterWorkspace({
                       );
                     })}
                   </div>
+                </div>
+              </div>
+
+              {/* RIGHT: Deadline Radar, Executive Scorecard & Quick Tools */}
+              <div className="space-y-3.5 xl:col-span-3">
+                <div className="rounded-xl border border-[#1B3E5D]/25 bg-card p-3.5 shadow-[var(--surface-shadow)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Executive Scorecard
+                      </p>
+                      <p className="text-xl font-bold tracking-tight text-foreground tabular-nums">
+                        {overview.scorecard.executionRatePct.toFixed(1)}%
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        togglePresentationMode('standard');
+                        setActiveTab('tools');
+                      }}
+                    >
+                      Tools &amp; Preset
+                    </Button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {overview.scorecard.checkedCount}/{overview.scorecard.totalChecklist} cakupan
+                    tuntas · {overview.scorecard.outstandingCount} perlu tindak lanjut
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-border bg-card p-3.5 shadow-[var(--surface-shadow)]">
@@ -458,7 +521,7 @@ export function CommandCenterWorkspace({
                         setActiveTab('agenda');
                       }}
                     >
-                      Kalender Penuh
+                      Kalender
                     </Button>
                   </div>
                   <RadarTab
@@ -485,7 +548,9 @@ export function CommandCenterWorkspace({
         <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
           {presentationBar}
           {conflictAlertBanner}
-          {showMorMeet ? <MorMeetBanner onClose={() => setShowMorMeet(false)} /> : null}
+          {showMorMeet ? (
+            <MorMeetBanner allowPhoto={hasTeamBanner} onClose={() => setShowMorMeet(false)} />
+          ) : null}
 
           <Tabs
             value={activeTab}

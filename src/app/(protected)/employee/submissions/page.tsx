@@ -64,11 +64,20 @@ export default async function SubmissionsPage({
         ? params.status
         : undefined;
 
-  const filteredSubmissions = allSubmissions.filter((item) => {
+  const rawFiltered = allSubmissions.filter((item) => {
     if (detailStatus) return item.status === detailStatus;
     if (activeGroup === 'all') return true;
     return GROUP_MAPPING[activeGroup].includes(item.status);
   });
+
+  // Prioritize items requiring immediate revision at top of the list when browsing All.
+  const filteredSubmissions =
+    activeGroup === 'all' && !detailStatus
+      ? [
+          ...rawFiltered.filter((item) => item.status === 'revision_requested'),
+          ...rawFiltered.filter((item) => item.status !== 'revision_requested'),
+        ]
+      : rawFiltered;
 
   const counts = {
     all: allSubmissions.length,
@@ -123,6 +132,22 @@ export default async function SubmissionsPage({
 
       {result.error ? (
         <StateBanner tone="error" description={`Riwayat belum dapat dimuat. ${result.error}`} />
+      ) : null}
+
+      {counts.action_required > 0 && activeGroup !== 'action_required' ? (
+        <StateBanner
+          tone="warning"
+          title={`${counts.action_required} pengajuan memerlukan revisi`}
+          description="Pengajuan revisi diprioritaskan pada urutan teratas agar segera diperbarui dan dikirim ulang."
+          action={
+            <Link
+              href="/employee/submissions?status=action_required"
+              className={buttonVariants({ size: 'sm' })}
+            >
+              Tampilkan Hanya Revisi
+            </Link>
+          }
+        />
       ) : null}
 
       {/* Simplified Primary Status Groups + Secondary Detailed Filter */}

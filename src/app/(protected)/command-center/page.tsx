@@ -6,6 +6,7 @@ import {
   CommandCenterWorkspace,
 } from '@/features/command-center/components/command-center-workspace';
 import { getCommandCenterOverview } from '@/features/command-center/server';
+import { isLocalTeamBannerAvailable } from '@/lib/assets/team-banner';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,12 +46,15 @@ export default async function CommandCenterPage({
     );
   }
 
+  const hasTeamBanner = isLocalTeamBannerAvailable();
+
   return (
     <CommandCenterWorkspace
       overview={result.data}
       currentUserId={user.id}
       initialTab={initialTab}
       initialMatrixView={initialMatrixView}
+      hasTeamBanner={hasTeamBanner}
     />
   );
 }

@@ -28,6 +28,7 @@ import { archiveCcProgramAction, reorderCcProgramsAction } from '@/features/comm
 import { computeProgramProgress } from '@/features/command-center/calculations';
 import {
   CC_SCOPE_META,
+  CcStatusPill,
   PORTFOLIO_BADGE_CLASSES,
   ProgressBarMini,
   QuickStatusPopover,
@@ -75,6 +76,7 @@ interface MatrixTabProps {
   onConflict: (message: string) => void;
   compactMode?: boolean;
   hideDeadlineCol?: boolean;
+  cockpitCompact?: boolean;
 }
 
 export function MatrixTab({
@@ -92,6 +94,7 @@ export function MatrixTab({
   onConflict,
   compactMode = false,
   hideDeadlineCol = false,
+  cockpitCompact = false,
 }: MatrixTabProps) {
   const showDeadline = filter.showDeadlineCol && !hideDeadlineCol;
   const { pushToast } = useToast();
@@ -441,6 +444,17 @@ export function MatrixTab({
         </FilterBar>
       ) : null}
 
+      {/* Concise Status Legend for Non-Technical Clarity */}
+      <div
+        aria-label="Legenda status matriks"
+        className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-elevated/60 px-3 py-2 text-[11px]"
+      >
+        <span className="mr-1 font-semibold text-muted-foreground">Status:</span>
+        {(['open', 'pending', 'revision', 'approved', 'legacy', 'na'] as const).map((st) => (
+          <CcStatusPill key={st} status={st} compact />
+        ))}
+      </div>
+
       {reorderMode ? (
         <div className="rounded-lg border border-brand-gold/45 bg-accent/60 px-3.5 py-2.5 text-xs text-accent-foreground">
           <strong>Mode Pengurutan Prioritas:</strong> Seret baris pada desktop atau gunakan tombol
@@ -536,6 +550,28 @@ export function MatrixTab({
                                 </p>
                               </div>
 
+                              {/* Concise Status Legend for Non-Technical Clarity */}
+                              <div
+                                aria-label="Legenda status matriks"
+                                className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-elevated/60 px-3 py-2 text-[11px]"
+                              >
+                                <span className="mr-1 font-semibold text-muted-foreground">
+                                  Status:
+                                </span>
+                                {(
+                                  [
+                                    'open',
+                                    'pending',
+                                    'revision',
+                                    'approved',
+                                    'legacy',
+                                    'na',
+                                  ] as const
+                                ).map((st) => (
+                                  <CcStatusPill key={st} status={st} compact />
+                                ))}
+                              </div>
+
                               {reorderMode ? (
                                 <div className="flex shrink-0 items-center gap-1">
                                   <Button
@@ -620,15 +656,30 @@ export function MatrixTab({
                 <thead>
                   <tr className="border-b border-border bg-elevated/85">
                     {reorderMode ? (
-                      <th className="w-20 px-2 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th
+                        className={cn(
+                          'w-20 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                          cockpitCompact ? 'px-1.5' : 'px-2',
+                        )}
+                      >
                         Urutan
                       </th>
                     ) : (
-                      <th className="w-10 px-2 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th
+                        className={cn(
+                          'py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                          cockpitCompact ? 'w-7 px-1.5' : 'w-10 px-2',
+                        )}
+                      >
                         #
                       </th>
                     )}
-                    <th className="min-w-[150px] px-2.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th
+                      className={cn(
+                        'py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                        cockpitCompact ? 'min-w-[120px] px-1.5' : 'min-w-[150px] px-2.5',
+                      )}
+                    >
                       Kegiatan &amp; PIC
                     </th>
                     {showDeadline ? (
@@ -640,25 +691,36 @@ export function MatrixTab({
                       <th
                         key={sc}
                         className={cn(
-                          'px-1.5 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider',
+                          'py-2.5 text-center font-bold uppercase tracking-wider',
+                          cockpitCompact ? 'px-1 text-[10px]' : 'px-1.5 text-[11px]',
                           CC_SCOPE_META[sc].headerClass,
                         )}
                       >
                         {CC_SCOPE_META[sc].shortLabel}
                       </th>
                     ))}
-                    <th className="w-28 px-2 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th
+                      className={cn(
+                        'py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                        cockpitCompact ? 'w-16 px-1.5' : 'w-28 px-2',
+                      )}
+                    >
                       Progres
                     </th>
-                    <th className="w-16 px-2.5 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Aksi
-                    </th>
+                    {!cockpitCompact || isArchivedView ? (
+                      <th className="w-16 px-2.5 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Aksi
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
                   {groupedSections.map((group) => {
                     const isCollapsed = Boolean(collapsedPortfolios[group.code]);
-                    const colSpan = 3 + (showDeadline ? 1 : 0) + visibleScopes.length + 1;
+                    const colSpan =
+                      (cockpitCompact && !isArchivedView ? 3 : 4) +
+                      (showDeadline ? 1 : 0) +
+                      visibleScopes.length;
                     return (
                       <Fragment key={group.code}>
                         {filter.groupByPortfolio && group.code !== 'all' ? (
@@ -710,7 +772,12 @@ export function MatrixTab({
                                     reorderMode && draggedId === prog.id && 'opacity-50',
                                   )}
                                 >
-                                  <td className="px-3 py-2.5 align-middle font-semibold text-muted-foreground tabular-nums">
+                                  <td
+                                    className={cn(
+                                      'align-middle font-semibold text-muted-foreground tabular-nums',
+                                      cockpitCompact ? 'px-1.5 py-2 text-[11px]' : 'px-3 py-2.5',
+                                    )}
+                                  >
                                     {reorderMode ? (
                                       <div className="flex items-center gap-1">
                                         <GripVertical
@@ -740,9 +807,14 @@ export function MatrixTab({
                                       `#${prog.priorityRank}`
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 align-middle">
-                                    <div className="space-y-1">
-                                      <div className="flex flex-wrap items-center gap-1.5">
+                                  <td
+                                    className={cn(
+                                      'align-middle',
+                                      cockpitCompact ? 'px-1.5 py-2' : 'px-3 py-2.5',
+                                    )}
+                                  >
+                                    <div className="space-y-0.5">
+                                      <div className="flex flex-wrap items-center gap-1">
                                         {!filter.groupByPortfolio ? (
                                           <span
                                             className={cn(
@@ -762,12 +834,15 @@ export function MatrixTab({
                                       <button
                                         type="button"
                                         onClick={() => onOpenProgram(prog)}
-                                        className="text-left text-xs font-semibold leading-5 text-foreground hover:text-primary"
+                                        className={cn(
+                                          'text-left font-semibold leading-snug text-foreground hover:text-primary',
+                                          cockpitCompact ? 'text-[11px]' : 'text-xs leading-5',
+                                        )}
                                       >
                                         {prog.title}
                                       </button>
                                       {prog.picName || prog.nextAction ? (
-                                        <p className="line-clamp-1 text-[11px] text-muted-foreground">
+                                        <p className="line-clamp-1 text-[10px] text-muted-foreground">
                                           {prog.picName ? `PIC: ${prog.picName}` : ''}
                                           {prog.picName && prog.nextAction ? ' · ' : ''}
                                           {prog.nextAction}
@@ -789,7 +864,10 @@ export function MatrixTab({
                                   {visibleScopes.map((sc) => (
                                     <td
                                       key={sc}
-                                      className="px-1.5 py-2 text-center align-middle"
+                                      className={cn(
+                                        'text-center align-middle',
+                                        cockpitCompact ? 'px-0.5 py-1.5' : 'px-1.5 py-2',
+                                      )}
                                       data-status-rank={CC_STATUS_RANK[prog.scopes[sc].status]}
                                     >
                                       <QuickStatusPopover
@@ -801,35 +879,43 @@ export function MatrixTab({
                                         isArchived={Boolean(prog.archivedAt)}
                                         onConflict={onConflict}
                                         onSuccess={onSuccess}
+                                        compactPill={cockpitCompact}
                                       />
                                     </td>
                                   ))}
-                                  <td className="px-2 py-2 align-middle">
+                                  <td
+                                    className={cn(
+                                      'align-middle',
+                                      cockpitCompact ? 'px-1.5 py-1.5' : 'px-2 py-2',
+                                    )}
+                                  >
                                     <ProgressBarMini program={prog} scopeFilter={filter.scope} />
                                   </td>
-                                  <td className="px-2 py-2 text-right align-middle">
-                                    {isArchivedView && canManagePrograms ? (
-                                      <Button
-                                        type="button"
-                                        variant="gold"
-                                        size="sm"
-                                        onClick={() => handleRestoreProgram(prog)}
-                                        disabled={isPending}
-                                      >
-                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                        <span>Pulihkan</span>
-                                      </Button>
-                                    ) : (
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => onOpenProgram(prog)}
-                                      >
-                                        Detail
-                                      </Button>
-                                    )}
-                                  </td>
+                                  {!cockpitCompact || isArchivedView ? (
+                                    <td className="px-2 py-2 text-right align-middle">
+                                      {isArchivedView && canManagePrograms ? (
+                                        <Button
+                                          type="button"
+                                          variant="gold"
+                                          size="sm"
+                                          onClick={() => handleRestoreProgram(prog)}
+                                          disabled={isPending}
+                                        >
+                                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Pulihkan</span>
+                                        </Button>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => onOpenProgram(prog)}
+                                        >
+                                          Detail
+                                        </Button>
+                                      )}
+                                    </td>
+                                  ) : null}
                                 </tr>
                               );
                             })

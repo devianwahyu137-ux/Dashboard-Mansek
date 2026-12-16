@@ -68,37 +68,38 @@ export function FirstUseGuide({
     window.dispatchEvent(new Event(ONBOARDING_EVENT));
   }
 
+  const isPureEmployee = hasEmployeeRole && !hasCommandCenter && !canReview && !canManageAdmin;
+
   return (
     <section
       aria-label="Panduan singkat penggunaan pertama"
       className={cn(
-        'arena-enter relative overflow-hidden rounded-xl border border-brand-gold/45 bg-card p-4 shadow-[var(--surface-shadow)] sm:p-5',
+        'arena-enter relative overflow-hidden rounded-xl border border-brand-gold/45 bg-card p-3.5 shadow-[var(--surface-shadow)] sm:p-4',
         className,
       )}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-brand-gold"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#10273D] via-[#C9A66B] to-[#16856E]"
       />
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-gold/45 bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Panduan Singkat AREA 3
-            </span>
-            <span className="text-xs text-muted-foreground">Dapat dilewati kapan saja</span>
-          </div>
-          <h2 className="text-base font-semibold text-foreground">
-            Dua Modul Terintegrasi dalam Satu Portal
-          </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-gold/45 bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            Panduan Singkat AREA 3
+          </span>
+          <span className="text-xs font-medium text-muted-foreground">
+            {isPureEmployee
+              ? 'Pilih aktivitas → kirim bukti → pantau poin & klasemen.'
+              : 'Satu akses untuk Command Center operasional dan tata kelola pengajuan.'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Link href="/guidebook" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Buka Pusat Bantuan</span>
+            <span>Bantuan</span>
           </Link>
           <Button
             type="button"
@@ -109,106 +110,102 @@ export function FirstUseGuide({
             className="text-muted-foreground hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Lewati Panduan</span>
+            <span>Lewati</span>
           </Button>
         </div>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {hasCommandCenter ? (
-          <div className="flex flex-col justify-between rounded-lg border border-border bg-elevated/60 p-3 text-xs">
-            <div className="space-y-1">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Compass
-                  className="h-3.5 w-3.5 text-primary dark:text-brand-gold"
-                  aria-hidden="true"
-                />
-                <span>1. Command Center</span>
-              </p>
-              <p className="leading-5 text-muted-foreground">
-                Pantau matriks kegiatan 3 wilayah, 4 KPI Area 3, Priority Alerts, dan kalender WIB.{' '}
-                {isManagementOnly
-                  ? 'Akun Anda berakses pantau baca-saja.'
-                  : 'Perbarui status atau KPI sesuai izin wilayah Anda.'}
-              </p>
-            </div>
+      <div
+        className={cn(
+          'mt-3 grid gap-2.5',
+          hasCommandCenter && hasGamification ? 'sm:grid-cols-2' : 'sm:grid-cols-2',
+        )}
+      >
+        {isPureEmployee ? (
+          <>
             <Link
-              href="/command-center"
-              className="mt-2 inline-flex items-center gap-1 font-semibold text-primary hover:underline dark:text-brand-gold"
+              href="/employee/submissions/new"
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/60 px-3 py-2.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted/50"
             >
-              <span>Buka Command Center</span>
-              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              <div>
+                <p className="font-semibold text-foreground">1. Ajukan Pencapaian</p>
+                <p className="text-muted-foreground">
+                  Isi form singkat sesuai kategori program aktif.
+                </p>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             </Link>
-          </div>
-        ) : null}
+            <Link
+              href="/employee/leaderboard"
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/60 px-3 py-2.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted/50"
+            >
+              <div>
+                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-brand-success" aria-hidden="true" />
+                  <span>2. Verifikasi &amp; Poin Resmi</span>
+                </p>
+                <p className="text-muted-foreground">
+                  Poin masuk klasemen &amp; reward setelah disetujui.
+                </p>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            </Link>
+          </>
+        ) : (
+          <>
+            {hasCommandCenter ? (
+              <Link
+                href="/command-center"
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/60 px-3 py-2.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted/50"
+              >
+                <div>
+                  <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <Compass
+                      className="h-3.5 w-3.5 text-primary dark:text-brand-gold"
+                      aria-hidden="true"
+                    />
+                    <span>Command Center</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    {isManagementOnly
+                      ? 'Pantau progres wilayah, 4 KPI, dan kalender WIB (baca-saja).'
+                      : 'Perbarui status cakupan Matrix atau KPI wilayah sesuai hak Anda.'}
+                  </p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              </Link>
+            ) : null}
 
-        {hasGamification ? (
-          <div className="flex flex-col justify-between rounded-lg border border-border bg-elevated/60 p-3 text-xs">
-            <div className="space-y-1">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Gift className="h-3.5 w-3.5 text-brand-gold" aria-hidden="true" />
-                <span>{hasCommandCenter ? '2. Gamification' : '1. Gamification Poin'}</span>
-              </p>
-              <p className="leading-5 text-muted-foreground">
-                {hasEmployeeRole
-                  ? 'Ajukan pencapaian kompetisi aktif, lacak proses peninjauan, dan lihat posisi klasemen Anda.'
-                  : canReview
-                    ? 'Periksa antrean klaim peserta secara berfokus lalu putuskan setuju, revisi, atau tolak.'
-                    : 'Pantau partisipasi kompetisi wilayah, keandalan review, dan laporan CSV eksekutif.'}
-              </p>
-            </div>
             <Link
               href={
-                hasEmployeeRole
-                  ? '/employee/submissions/new'
-                  : canReview
-                    ? '/reviewer/queue'
-                    : canManageAdmin
-                      ? '/admin/campaigns'
-                      : '/management'
+                canReview
+                  ? '/reviewer/queue'
+                  : canManageAdmin
+                    ? '/admin/campaigns'
+                    : '/management/reports'
               }
-              className="mt-2 inline-flex items-center gap-1 font-semibold text-primary hover:underline dark:text-brand-gold"
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/60 px-3 py-2.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted/50"
             >
-              <span>
-                {hasEmployeeRole
-                  ? 'Ajukan Pencapaian'
-                  : canReview
-                    ? 'Buka Pengajuan'
-                    : canManageAdmin
-                      ? 'Program & Reward'
-                      : 'Lihat Laporan'}
-              </span>
-              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              <div>
+                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <Gift className="h-3.5 w-3.5 text-brand-gold" aria-hidden="true" />
+                  <span>
+                    {canReview
+                      ? 'Verifikasi Pengajuan'
+                      : canManageAdmin
+                        ? 'Program & Reward'
+                        : 'Laporan Kinerja'}
+                  </span>
+                </p>
+                <p className="text-muted-foreground">
+                  Poin karyawan hanya dicatat setelah disetujui peninjau (terpisah dari Command
+                  Center).
+                </p>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             </Link>
-          </div>
-        ) : null}
-
-        <div className="rounded-lg border border-border bg-elevated/60 p-3 text-xs">
-          <p className="flex items-center gap-1.5 font-semibold text-foreground">
-            <ShieldCheck className="h-3.5 w-3.5 text-brand-success" aria-hidden="true" />
-            <span>Asal Poin &amp; Reward</span>
-          </p>
-          <p className="mt-1 leading-5 text-muted-foreground">
-            Poin resmi hanya bertambah setelah pengajuan karyawan disetujui Peninjau dan masuk ke{' '}
-            <strong className="text-foreground">catatan poin resmi</strong>. Status Command Center
-            tidak otomatis menambah poin.
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-border bg-elevated/60 p-3 text-xs">
-          <p className="font-semibold text-foreground">Panduan &amp; Pengaturan</p>
-          <p className="mt-1 leading-5 text-muted-foreground">
-            Gunakan menu samping atau bilah bawah di ponsel untuk berpindah antar tugas tanpa perlu
-            mengganti mode akun.
-          </p>
-          <Link
-            href="/guidebook"
-            className="mt-2 inline-flex items-center gap-1 font-semibold text-primary hover:underline dark:text-brand-gold"
-          >
-            <span>Lihat Contoh Tampilan</span>
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        </div>
+          </>
+        )}
       </div>
     </section>
   );

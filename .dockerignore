@@ -7,5 +7,7 @@ playwright-report
 test-results
 .env
 .env*.local
+private
+area3-team-banner.webp
 supabase/.temp
 supabase/.branches

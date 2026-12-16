@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState, useTransition } from 'react';
 
+import { TeamBannerArtwork } from '@/components/arena/team-banner-artwork';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
@@ -195,6 +196,7 @@ interface QuickStatusPopoverProps {
   onConflict: (message: string) => void;
   triggerClassName?: string;
   showScopePrefix?: boolean;
+  compactPill?: boolean;
 }
 
 export function QuickStatusPopover({
@@ -208,6 +210,7 @@ export function QuickStatusPopover({
   onConflict,
   triggerClassName,
   showScopePrefix = false,
+  compactPill = false,
 }: QuickStatusPopoverProps) {
   const { pushToast } = useToast();
   const [open, setOpen] = useState(false);
@@ -275,7 +278,8 @@ export function QuickStatusPopover({
             : `Status ${scopeMeta.label}: ${statusMeta.label} (baca-saja)`
         }
         className={cn(
-          'inline-flex min-h-8 items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold whitespace-nowrap opacity-90',
+          'inline-flex items-center justify-center gap-1 rounded-md border font-semibold whitespace-nowrap opacity-90',
+          compactPill ? 'min-h-7 px-1.5 py-0.5 text-[10px]' : 'min-h-8 px-2 py-1 text-[11px]',
           statusMeta.chipClass,
           triggerClassName,
         )}
@@ -283,7 +287,10 @@ export function QuickStatusPopover({
         {showScopePrefix ? (
           <span className="font-medium opacity-75">{scopeMeta.shortLabel}:</span>
         ) : null}
-        <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <StatusIcon
+          className={cn(compactPill ? 'h-2.5 w-2.5' : 'h-3 w-3', 'shrink-0')}
+          aria-hidden="true"
+        />
         <span>{statusMeta.shortLabel}</span>
       </span>
     );
@@ -296,7 +303,10 @@ export function QuickStatusPopover({
           type="button"
           aria-label={`Ubah status ${scopeMeta.label} untuk ${programTitle}`}
           className={cn(
-            'inline-flex min-h-9 min-w-[44px] cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring whitespace-nowrap',
+            'inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring whitespace-nowrap',
+            compactPill
+              ? 'min-h-8 min-w-0 px-1.5 py-0.5 text-[10px]'
+              : 'min-h-9 min-w-[44px] px-2 py-1 text-[11px]',
             statusMeta.chipClass,
             triggerClassName,
           )}
@@ -304,7 +314,10 @@ export function QuickStatusPopover({
           {showScopePrefix ? (
             <span className="font-medium opacity-80">{scopeMeta.shortLabel}:</span>
           ) : null}
-          <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <StatusIcon
+            className={cn(compactPill ? 'h-2.5 w-2.5' : 'h-3 w-3', 'shrink-0')}
+            aria-hidden="true"
+          />
           <span>{statusMeta.shortLabel}</span>
           {scopeRow.statusNote ? (
             <span className="h-1.5 w-1.5 rounded-full bg-current opacity-65" aria-hidden="true" />
@@ -557,46 +570,49 @@ export function KpiMetricTile({
   );
 }
 
-export function MorMeetBanner({ onClose }: { onClose?: () => void }) {
+export function MorMeetBanner({
+  onClose,
+  allowPhoto = false,
+}: {
+  onClose?: () => void;
+  allowPhoto?: boolean;
+}) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-brand-gold/40 bg-gradient-to-r from-[#14283E] via-[#1C395A] to-[#23476E] px-5 py-4 text-white shadow-[var(--surface-shadow)]">
-      <svg
+    <div className="relative overflow-hidden rounded-xl border border-[#C9A66B]/45 bg-gradient-to-br from-[#10273D] via-[#153450] to-[#1B3E5D] px-4 py-3.5 text-[#F7F5F0] shadow-[var(--surface-shadow-md)] sm:px-5 sm:py-4">
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 top-0 h-full w-64 opacity-20"
-        viewBox="0 0 260 100"
-        fill="none"
-      >
-        <path d="M40 100L120 0H170L90 100H40Z" fill="#C7A15A" />
-        <path d="M125 100L205 0H235L155 100H125Z" fill="#76C7DD" />
-        <circle cx="220" cy="70" r="22" stroke="#C7A15A" strokeWidth="2" />
-      </svg>
-      <div className="relative flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-brand-gold px-2 py-0.5 text-[10px] font-bold tracking-widest text-[#14283E]">
-              MORMEET AREA 3
-            </span>
-            <span className="text-xs text-[#FFCF71]">Morning Briefing &amp; Execution Sync</span>
+        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#C9A66B] via-[#E5C992] to-[#16856E]"
+      />
+      <div className="relative space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-[#C9A66B] px-2 py-0.5 text-[10px] font-bold tracking-widest text-[#10273D]">
+                MORMEET AREA 3
+              </span>
+              <span className="text-xs font-medium text-[#E6CE9E]">
+                One Team · One Challenge · One Achievement
+              </span>
+            </div>
+            <p className="text-xs text-[#F7F5F0]/80">
+              Fokus eksekusi HNW, Trader Community, Aspirasi Wilayah, Isu Strategis, dan Pipeline
+              Area 3.
+            </p>
           </div>
-          <p className="text-base font-semibold tracking-tight sm:text-lg">
-            One Team · One Challenge · One Achievement
-          </p>
-          <p className="text-xs text-slate-200">
-            Fokus eksekusi HNW, Trader Community, Aspirasi Wilayah, Isu Strategis, dan Pipeline Area
-            3.
-          </p>
+          {onClose ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              className="border-white/25 bg-white/10 text-white hover:bg-white/20"
+            >
+              Sembunyikan Banner
+            </Button>
+          ) : null}
         </div>
-        {onClose ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="border-white/25 bg-white/10 text-white hover:bg-white/20"
-          >
-            Sembunyikan Banner
-          </Button>
-        ) : null}
+
+        <TeamBannerArtwork allowPhoto={allowPhoto} variant="command-center" />
       </div>
     </div>
   );
