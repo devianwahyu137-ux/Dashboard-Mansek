@@ -47,6 +47,16 @@ export async function signInWithPasswordAction(input: LoginInput): Promise<AuthA
   });
 
   if (signInError) {
+    if (signInError.status === 429 || signInError.code === 'over_request_rate_limit') {
+      return {
+        error: 'Terlalu banyak percobaan masuk. Tunggu beberapa saat lalu coba lagi.',
+      };
+    }
+    if (!signInError.status || signInError.status >= 500) {
+      return {
+        error: 'Layanan autentikasi sedang sibuk atau belum terjangkau. Coba beberapa saat lagi.',
+      };
+    }
     return {
       error: 'Email atau kata sandi tidak valid, atau akun belum aktif.',
     };
