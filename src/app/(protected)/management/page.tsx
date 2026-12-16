@@ -1,4 +1,4 @@
-import { Activity, CheckCircle2, Clock3, FileSpreadsheet, Trophy } from 'lucide-react';
+import { Activity, CheckCircle2, Clock3, Compass, FileSpreadsheet, Trophy } from 'lucide-react';
 import Link from 'next/link';
 
 import { RegionalAccentMark } from '@/components/arena/illustrations';
@@ -18,7 +18,6 @@ import { StateBanner } from '@/components/ui/state-banner';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getLeaderboardData } from '@/features/employee/server';
 import { getReportingData } from '@/features/reporting/server';
-import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatPoints } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +29,6 @@ export default async function ManagementWorkspacePage({
 }) {
   const user = await requireWorkspaceAccess('/management');
   const params = await searchParams;
-  const roles = getUniqueRoleCodes(user);
 
   const explicitCampaignId =
     params.campaign && params.campaign !== 'all' ? params.campaign : undefined;
@@ -80,15 +78,10 @@ export default async function ManagementWorkspacePage({
         statusVariant="navy"
         actions={
           <div className="flex flex-wrap gap-2">
-            {roles.includes('ADMIN') ? (
-              <Link href="/admin" className={buttonVariants({ variant: 'outline' })}>
-                Ringkasan Admin
-              </Link>
-            ) : roles.includes('REVIEWER') ? (
-              <Link href="/reviewer/queue" className={buttonVariants({ variant: 'outline' })}>
-                Antrean Review
-              </Link>
-            ) : null}
+            <Link href="/command-center" className={buttonVariants({ variant: 'outline' })}>
+              <Compass className="h-4 w-4" aria-hidden="true" />
+              <span>Command Center (Baca-Saja)</span>
+            </Link>
             <Link href="/management/reports" className={buttonVariants()}>
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
               <span>Laporan &amp; Ekspor CSV</span>

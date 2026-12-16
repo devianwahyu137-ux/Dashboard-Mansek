@@ -73,7 +73,7 @@ test.describe('AREA 3 V3 Sprint 03 — Command Center & Feature Parity E2E', () 
     page,
   }) => {
     await loginAs(page, 'mgmt.demo@area3-demo.invalid');
-    await expect(page).toHaveURL(/\/management/);
+    await expect(page).toHaveURL(/\/home/);
 
     await page
       .getByRole('link', { name: /^Command Center$/i })
@@ -115,7 +115,7 @@ test.describe('AREA 3 V3 Sprint 03 — Command Center & Feature Parity E2E', () 
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAs(page, 'admin.demo@area3-demo.invalid');
-    await expect(page).toHaveURL(/\/admin/);
+    await expect(page).toHaveURL(/\/home/);
 
     await page
       .getByRole('link', { name: /^Command Center$/i })

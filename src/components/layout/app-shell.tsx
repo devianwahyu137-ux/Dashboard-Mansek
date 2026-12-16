@@ -2,7 +2,6 @@
 
 import {
   Activity,
-  ArrowLeftRight,
   BarChart3,
   Bell,
   Check,
@@ -12,6 +11,7 @@ import {
   ClipboardCheck,
   Compass,
   FileText,
+  HelpCircle,
   Home,
   LogOut,
   Menu,
@@ -49,17 +49,19 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from '@/features/submissions/actions';
-import { type AuthorizedUser, ROLE_LABELS, getUniqueRoleCodes } from '@/lib/auth/rbac';
 import {
-  getAuthorizedHubLinks,
-  getControlCenterNavItems,
-  getOperationalCommandNavItem,
+  type AuthorizedUser,
+  ROLE_LABELS,
+  getUniqueRoleCodes,
+  resolveV3LandingRoute,
+} from '@/lib/auth/rbac';
+import {
+  getUnifiedMobileTabs,
+  getUnifiedTaskNavGroups,
   isNavItemActive,
   type NavIconKey,
-  type NavItemConfig,
-  PARTICIPANT_NAV_ITEMS,
   PARTICIPANT_PRIMARY_ACTION,
-  resolveActiveHub,
+  resolveShellHeaderTitle,
 } from '@/lib/navigation/config';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
 import { cn, getUserInitials } from '@/lib/utils';
@@ -85,6 +87,7 @@ const ICONS: Record<NavIconKey, typeof Home> = {
   clipboard: ClipboardCheck,
   users: User,
   fileText: FileText,
+  helpCircle: HelpCircle,
 };
 
 const SIDEBAR_STORAGE_KEY = 'area3-sidebar-collapsed';
@@ -109,19 +112,22 @@ function getSidebarSnapshot(): boolean {
 
 function resolveNotificationHref(
   notif: ShellNotificationItem,
-  isParticipantHub: boolean,
+  onEmployeeRoute: boolean,
   roles: readonly string[],
 ): string | null {
   if (notif.entity_type === 'submission' && notif.entity_id) {
-    if (!isParticipantHub && (roles.includes('REVIEWER') || roles.includes('ADMIN'))) {
+    if (!onEmployeeRoute && (roles.includes('REVIEWER') || roles.includes('ADMIN'))) {
       return `/reviewer/queue?selected=${notif.entity_id}`;
     }
     if (roles.includes('EMPLOYEE')) {
       return `/employee/submissions/${notif.entity_id}`;
     }
+    if (roles.includes('REVIEWER') || roles.includes('ADMIN')) {
+      return `/reviewer/queue?selected=${notif.entity_id}`;
+    }
   }
   if (notif.entity_type === 'reward_award' || notif.entity_type === 'reward') {
-    return isParticipantHub && roles.includes('EMPLOYEE') ? '/employee/rewards' : '/admin/rewards';
+    return onEmployeeRoute || !roles.includes('ADMIN') ? '/employee/rewards' : '/admin/rewards';
   }
   if (notif.entity_type === 'campaign' && notif.entity_id && roles.includes('EMPLOYEE')) {
     return `/employee/campaigns/${notif.entity_id}`;
@@ -157,47 +163,19 @@ export function AppShell({
   }
 
   const userRoles = getUniqueRoleCodes(user);
-  const authorizedHubs = getAuthorizedHubLinks(userRoles);
-  const activeHub = resolveActiveHub(pathname, userRoles);
-  const isParticipantHub = activeHub === 'participant';
-  const onCommandCenterRoute =
-    pathname === '/command-center' || pathname.startsWith('/command-center/');
-  const operationalNavItem = getOperationalCommandNavItem(user);
-  const secondaryHub = authorizedHubs.find((hub) => hub.id !== activeHub);
-  const activeHubHome =
-    authorizedHubs.find((hub) => hub.id === activeHub)?.href ??
-    authorizedHubs[0]?.href ??
-    (operationalNavItem ? '/command-center' : '/employee');
-
-  const sidebarItems: readonly NavItemConfig[] = isParticipantHub
-    ? PARTICIPANT_NAV_ITEMS
-    : getControlCenterNavItems(userRoles);
-
-  const mobileTabs: readonly NavItemConfig[] = isParticipantHub
-    ? [
-        PARTICIPANT_NAV_ITEMS[0]!,
-        PARTICIPANT_NAV_ITEMS[1]!,
-        PARTICIPANT_PRIMARY_ACTION,
-        PARTICIPANT_NAV_ITEMS[2]!,
-        PARTICIPANT_NAV_ITEMS[3]!,
-      ]
-    : sidebarItems.length > 0
-      ? sidebarItems.slice(0, 5)
-      : operationalNavItem
-        ? [
-            operationalNavItem,
-            ...(userRoles.includes('EMPLOYEE')
-              ? [PARTICIPANT_NAV_ITEMS[0]!, PARTICIPANT_NAV_ITEMS[2]!]
-              : []),
-          ]
-        : [];
+  const hasEmployeeRole = userRoles.includes('EMPLOYEE');
+  const onEmployeeRoute = pathname.startsWith('/employee');
+  const landingHome = resolveV3LandingRoute(user);
+  const headerTitle = resolveShellHeaderTitle(pathname);
+  const navGroups = getUnifiedTaskNavGroups(user);
+  const mobileTabs = getUnifiedMobileTabs(user);
 
   const initials = getUserInitials(user.fullName);
 
   function renderNavItems(collapsed: boolean, onNavigate?: () => void) {
     return (
       <div className="space-y-4">
-        {isParticipantHub ? (
+        {hasEmployeeRole ? (
           <div>
             {collapsed ? (
               <Tooltip>
@@ -226,166 +204,73 @@ export function AppShell({
           </div>
         ) : null}
 
-        <nav
-          aria-label={isParticipantHub ? 'Menu Participant Hub' : 'Menu Control Center'}
-          className="space-y-1"
-        >
-          {!collapsed && sidebarItems.length > 0 ? (
-            <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              {isParticipantHub ? 'Participant Hub' : 'Control Center'}
-            </p>
-          ) : null}
+        <nav aria-label="Navigasi tugas AREA 3" className="space-y-3.5">
+          {navGroups.map((group, groupIdx) => (
+            <div
+              key={group.id}
+              className={cn('space-y-1', groupIdx > 0 && 'border-t border-border/70 pt-3')}
+            >
+              {!collapsed ? (
+                <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                  {group.label}
+                </p>
+              ) : null}
 
-          {sidebarItems.map((item) => {
-            const Icon = ICONS[item.icon];
-            const isActive = isNavItemActive(pathname, item);
-            const linkEl = (
-              <Link
-                key={item.id}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={collapsed ? item.label : undefined}
-                className={cn(
-                  'group relative flex min-h-11 items-center rounded-lg text-sm transition-colors',
-                  collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-2.5 px-3 py-2',
-                  isActive
-                    ? 'bg-primary/10 font-semibold text-primary dark:bg-elevated dark:text-foreground'
-                    : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                )}
-              >
-                {isActive ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary dark:bg-brand-gold"
-                  />
-                ) : null}
-                <Icon
-                  className={cn(
-                    'h-4 w-4 shrink-0 transition-colors',
-                    isActive
-                      ? 'text-primary dark:text-brand-gold'
-                      : 'text-muted-foreground group-hover:text-foreground',
-                  )}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                {!collapsed ? <span className="truncate">{item.label}</span> : null}
-              </Link>
-            );
-
-            if (!collapsed) return linkEl;
-
-            return (
-              <Tooltip key={item.id}>
-                <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
-                <TooltipContent side="right">{item.label}</TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </nav>
-
-        {operationalNavItem ? (
-          <div className="border-t border-border/70 pt-3">
-            {!collapsed ? (
-              <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                Modul Operasional
-              </p>
-            ) : null}
-            {(() => {
-              const Icon = ICONS[operationalNavItem.icon];
-              const active = isNavItemActive(pathname, operationalNavItem);
-              const ccLink = (
-                <Link
-                  href={operationalNavItem.href}
-                  onClick={onNavigate}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={collapsed ? operationalNavItem.label : undefined}
-                  className={cn(
-                    'group relative flex min-h-11 items-center rounded-lg text-sm transition-colors',
-                    collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-2.5 px-3 py-2',
-                    active
-                      ? 'border border-brand-gold/45 bg-accent font-semibold text-accent-foreground'
-                      : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      'h-4 w-4 shrink-0',
-                      active
-                        ? 'text-brand-gold'
-                        : 'text-muted-foreground group-hover:text-foreground',
-                    )}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  {!collapsed ? <span className="truncate">{operationalNavItem.label}</span> : null}
-                </Link>
-              );
-
-              if (!collapsed) return ccLink;
-              return (
-                <Tooltip>
-                  <TooltipTrigger asChild>{ccLink}</TooltipTrigger>
-                  <TooltipContent side="right">{operationalNavItem.label}</TooltipContent>
-                </Tooltip>
-              );
-            })()}
-          </div>
-        ) : null}
-
-        {authorizedHubs.length > 1 ? (
-          collapsed && secondaryHub ? (
-            <div className="border-t border-border/80 pt-3">
-              <Tooltip>
-                <TooltipTrigger asChild>
+              {group.items.map((item) => {
+                const Icon = ICONS[item.icon];
+                const isActive = isNavItemActive(pathname, item);
+                const isCommandHighlight = group.id === 'command-center' && isActive;
+                const linkEl = (
                   <Link
-                    href={secondaryHub.href}
+                    key={item.id}
+                    href={item.href}
                     onClick={onNavigate}
-                    aria-label={`Beralih ke ${secondaryHub.label}`}
-                    className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-elevated text-foreground transition-colors hover:bg-muted"
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    className={cn(
+                      'group relative flex min-h-11 items-center rounded-lg text-sm transition-colors duration-150',
+                      collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-2.5 px-3 py-2',
+                      isCommandHighlight
+                        ? 'border border-brand-gold/45 bg-accent font-semibold text-accent-foreground'
+                        : isActive
+                          ? 'bg-primary/10 font-semibold text-primary dark:bg-elevated dark:text-foreground'
+                          : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                    )}
                   >
-                    <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </TooltipTrigger>
-                <TooltipContent side="right">Beralih ke {secondaryHub.label}</TooltipContent>
-              </Tooltip>
-            </div>
-          ) : !collapsed ? (
-            <div className="border-t border-border/80 pt-3">
-              <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                Mode Tampilan
-              </p>
-              <div className="grid gap-1">
-                {authorizedHubs.map((hub) => {
-                  const active = activeHub === hub.id;
-                  return (
-                    <Link
-                      key={hub.id}
-                      href={hub.href}
-                      onClick={onNavigate}
-                      aria-current={active ? 'page' : undefined}
+                    {isActive && !isCommandHighlight ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary dark:bg-brand-gold"
+                      />
+                    ) : null}
+                    <Icon
                       className={cn(
-                        'flex min-h-10 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors',
-                        active
-                          ? 'border border-border bg-elevated font-semibold text-foreground'
-                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                        'h-4 w-4 shrink-0 transition-colors duration-150',
+                        isCommandHighlight
+                          ? 'text-brand-gold'
+                          : isActive
+                            ? 'text-primary dark:text-brand-gold'
+                            : 'text-muted-foreground group-hover:text-foreground',
                       )}
-                    >
-                      <span className="truncate">{hub.label}</span>
-                      {active ? (
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-success"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </Link>
-                  );
-                })}
-              </div>
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                  </Link>
+                );
+
+                if (!collapsed) return linkEl;
+
+                return (
+                  <Tooltip key={item.id}>
+                    <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
+                    <TooltipContent side="right">{item.label}</TooltipContent>
+                  </Tooltip>
+                );
+              })}
             </div>
-          ) : null
-        ) : null}
+          ))}
+        </nav>
       </div>
     );
   }
@@ -404,7 +289,7 @@ export function AppShell({
           >
             <div className="flex h-14 items-center justify-between border-b border-border/80 px-3">
               <Link
-                href={activeHubHome}
+                href={landingHome}
                 className={cn(
                   'flex min-w-0 items-center gap-2.5',
                   desktopCollapsed && 'lg:mx-auto',
@@ -510,13 +395,7 @@ export function AppShell({
                   </span>
                   <p className="truncate text-sm font-semibold tracking-tight text-foreground">
                     <span className="min-[360px]:hidden">AREA 3</span>
-                    <span className="hidden min-[360px]:inline">
-                      {onCommandCenterRoute
-                        ? 'Command Center'
-                        : isParticipantHub
-                          ? 'Participant Hub'
-                          : 'Control Center'}
-                    </span>
+                    <span className="hidden min-[360px]:inline">{headerTitle}</span>
                   </p>
                   {user.regionName ? (
                     <span className="hidden items-center gap-1.5 rounded-md border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-foreground/85 sm:inline-flex">
@@ -534,21 +413,18 @@ export function AppShell({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                {secondaryHub ? (
-                  <Link
-                    href={secondaryHub.href}
-                    className={cn(
-                      'hidden min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-elevated px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex',
-                      !desktopCollapsed && 'lg:hidden',
-                    )}
-                  >
-                    <ArrowLeftRight
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>Beralih ke {secondaryHub.label}</span>
-                  </Link>
-                ) : null}
+                <Link
+                  href="/guidebook"
+                  aria-label="Pusat Bantuan"
+                  title="Pusat Bantuan & Panduan"
+                  className={cn(
+                    'hidden h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-muted/70 sm:inline-flex',
+                    pathname.startsWith('/guidebook') &&
+                      'border-brand-gold/50 bg-accent text-accent-foreground',
+                  )}
+                >
+                  <HelpCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </Link>
 
                 {/* Interactive Notification Popover */}
                 <Popover>
@@ -594,7 +470,7 @@ export function AppShell({
                     {notifications.length > 0 ? (
                       <ul className="max-h-80 divide-y divide-border/80 overflow-y-auto">
                         {notifications.map((notif) => {
-                          const dest = resolveNotificationHref(notif, isParticipantHub, userRoles);
+                          const dest = resolveNotificationHref(notif, onEmployeeRoute, userRoles);
                           return (
                             <li
                               key={notif.id}
@@ -649,7 +525,7 @@ export function AppShell({
                       </div>
                     )}
 
-                    {isParticipantHub && userRoles.includes('EMPLOYEE') ? (
+                    {hasEmployeeRole && onEmployeeRoute ? (
                       <div className="border-t border-border px-4 py-2.5">
                         <Link
                           href="/employee/submissions"
@@ -716,23 +592,17 @@ export function AppShell({
 
                     <DropdownMenuSeparator />
 
-                    {secondaryHub ? (
-                      <>
-                        <DropdownMenuItem asChild>
-                          <Link href={secondaryHub.href}>
-                            <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
-                            <span>Beralih ke {secondaryHub.label}</span>
-                          </Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    ) : null}
-
                     <DropdownMenuGroup>
                       <DropdownMenuItem asChild>
-                        <Link href={isParticipantHub ? '/employee/profile' : '/profile'}>
+                        <Link href={hasEmployeeRole ? '/employee/profile' : '/profile'}>
                           <User className="h-4 w-4 text-muted-foreground" />
                           <span>Profil &amp; Preferensi</span>
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link href="/guidebook">
+                          <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                          <span>Pusat Bantuan</span>
                         </Link>
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
@@ -767,7 +637,7 @@ export function AppShell({
           {/* Mobile Bottom Navigation (< md = < 768px only) */}
           {mobileTabs.length ? (
             <nav
-              aria-label={`Navigasi cepat ${isParticipantHub ? 'Participant Hub' : 'Control Center'}`}
+              aria-label="Navigasi cepat AREA 3"
               className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xs md:hidden"
             >
               <div

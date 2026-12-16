@@ -9,7 +9,7 @@ import { getSessionUser, requireSessionUser } from '@/features/auth/server';
 import {
   canAccessUserRoute,
   getUniqueRoleCodes,
-  resolveDefaultRouteForRoles,
+  resolveV3LandingRoute,
   sanitizeInternalNextPath,
 } from '@/lib/auth/rbac';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -65,9 +65,7 @@ export async function signInWithPasswordAction(input: LoginInput): Promise<AuthA
   const destination =
     safeNext && canAccessUserRoute(sessionUser, safeNext)
       ? safeNext
-      : roleCodes.length > 0
-        ? resolveDefaultRouteForRoles(roleCodes)
-        : '/unauthorized';
+      : resolveV3LandingRoute(sessionUser);
 
   try {
     await supabase.from('audit_logs').insert({
@@ -148,6 +146,7 @@ export async function updateOwnProfileAction(
   }
 
   revalidatePath('/profile');
+  revalidatePath('/home');
   revalidatePath('/employee/profile');
   revalidatePath('/employee');
   revalidatePath('/reviewer');

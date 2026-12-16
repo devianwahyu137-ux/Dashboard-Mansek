@@ -27,7 +27,7 @@ interface ReportingDashboardProps {
 
 export function ReportingDashboard({ basePath, result }: ReportingDashboardProps) {
   const headerEyebrow =
-    basePath === '/management' ? 'Laporan Eksekutif (Baca-Saja)' : 'Control Center';
+    basePath === '/management' ? 'Laporan Eksekutif (Baca-Saja)' : 'Administrasi Laporan';
 
   if (result.error || !result.data) {
     return (

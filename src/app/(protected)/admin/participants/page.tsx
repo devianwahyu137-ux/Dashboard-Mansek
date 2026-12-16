@@ -164,11 +164,19 @@ export default async function AdminParticipantsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Administrasi Program"
         breadcrumbs={[{ label: 'Ringkasan', href: '/admin' }, { label: 'Peserta & Reward' }]}
         title="Peserta, Wilayah & Peran Akses"
         description="Kelola penugasan wilayah, tim, status akun aktif, dan peran otorisasi. Pendaftaran akun baru bersifat undangan atau kelola admin."
         status={`${result.totalCount} Pengguna`}
+        actions={
+          <Link
+            href="/command-center?tab=tools"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Kelola PIC Command Center
+          </Link>
+        }
       />
 
       <ControlSubnav
@@ -185,12 +193,25 @@ export default async function AdminParticipantsPage({
         />
       ) : null}
 
-      <AssignRoleForm
-        profiles={result.allProfiles}
-        roles={result.roles}
-        regions={result.regions}
-        teams={result.teams}
-      />
+      <details className="group rounded-xl border border-border bg-card shadow-[var(--surface-shadow)]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-foreground hover:bg-muted/40">
+          <span>Tambah atau Ubah Peran Pengguna (Pengaturan Lanjutan)</span>
+          <span className="text-xs font-medium text-primary dark:text-brand-gold group-open:hidden">
+            Buka Form
+          </span>
+          <span className="hidden text-xs font-medium text-muted-foreground group-open:inline">
+            Tutup Form
+          </span>
+        </summary>
+        <div className="border-t border-border/80 p-4">
+          <AssignRoleForm
+            profiles={result.allProfiles}
+            roles={result.roles}
+            regions={result.regions}
+            teams={result.teams}
+          />
+        </div>
+      </details>
 
       <FilterBar
         key={`${params.q ?? ''}:${params.region ?? ''}:${params.role ?? ''}:${params.status ?? ''}`}

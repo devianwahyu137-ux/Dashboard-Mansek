@@ -77,7 +77,7 @@ export default async function AdminAuditPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Administrasi Program"
         breadcrumbs={[
           { label: 'Ringkasan', href: '/admin' },
           { label: 'Laporan', href: '/admin/reports' },
@@ -101,19 +101,25 @@ export default async function AdminAuditPage({
         />
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Penyesuaian atau Pembatalan Kompensasi Poin</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <details className="group rounded-xl border border-border bg-card shadow-[var(--surface-shadow)]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-foreground hover:bg-muted/40">
+          <span>Koreksi atau Pembatalan Kompensasi Poin (Pengaturan Lanjutan)</span>
+          <span className="text-xs font-medium text-primary dark:text-brand-gold group-open:hidden">
+            Buka Panel Koreksi
+          </span>
+          <span className="hidden text-xs font-medium text-muted-foreground group-open:inline">
+            Tutup Panel
+          </span>
+        </summary>
+        <div className="border-t border-border/80 p-4">
           <LedgerAdjustmentForm
             profiles={result.profiles}
             campaigns={result.campaigns}
             categories={result.categories}
             reversibleEntries={reversibleEntries}
           />
-        </CardContent>
-      </Card>
+        </div>
+      </details>
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Card>

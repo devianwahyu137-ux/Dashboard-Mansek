@@ -1,7 +1,9 @@
 import {
   type AuthorizedUser,
   canViewCommandCenter,
+  getUniqueRoleCodes,
   resolveCommandCenterAccessLevel,
+  resolveModuleAccess,
   ROLE_HOME_ROUTES,
   type RoleCode,
 } from '@/lib/auth/rbac';
@@ -18,7 +20,8 @@ export type NavIconKey =
   | 'checkSquare'
   | 'clipboard'
   | 'users'
-  | 'fileText';
+  | 'fileText'
+  | 'helpCircle';
 
 export interface HubLink {
   id: HubId;
@@ -248,4 +251,218 @@ export function isNavItemActive(pathname: string, item: NavItemConfig): boolean 
   }
   const prefixes = item.matchPrefixes ?? [item.href];
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export interface NavTaskGroup {
+  id: string;
+  label: string;
+  items: NavItemConfig[];
+}
+
+export const HELP_CENTER_NAV_ITEM: NavItemConfig = {
+  id: 'help-center',
+  href: '/guidebook',
+  label: 'Pusat Bantuan',
+  shortLabel: 'Bantuan',
+  icon: 'helpCircle',
+  matchPrefixes: ['/guidebook'],
+};
+
+/** Unified permission-driven task navigation (removes forced Participant/Control hub switching). */
+export function getUnifiedTaskNavGroups(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): NavTaskGroup[] {
+  if (user.status !== 'active') return [];
+  const roles = getUniqueRoleCodes(user);
+  const access = resolveModuleAccess(user);
+  const groups: NavTaskGroup[] = [];
+
+  if (access.isMultiModule) {
+    groups.push({
+      id: 'home',
+      label: 'Utama',
+      items: [
+        {
+          id: 'unified-home',
+          href: '/home',
+          label: 'Beranda Utama',
+          shortLabel: 'Beranda',
+          icon: 'home',
+          exact: true,
+        },
+      ],
+    });
+  }
+
+  const operationalItem = getOperationalCommandNavItem(user);
+  if (operationalItem) {
+    groups.push({
+      id: 'command-center',
+      label: 'Operasional Wilayah',
+      items: [operationalItem],
+    });
+  }
+
+  if (roles.includes('EMPLOYEE')) {
+    groups.push({
+      id: 'gamification',
+      label: 'Pencapaian & Poin',
+      items: [
+        {
+          id: 'gamif-home',
+          href: '/employee',
+          label: access.isMultiModule ? 'Ringkasan Poin' : 'Beranda',
+          shortLabel: 'Beranda',
+          icon: 'home',
+          exact: true,
+        },
+        ...PARTICIPANT_NAV_ITEMS.slice(1),
+      ],
+    });
+  }
+
+  const controlItems = getControlCenterNavItems(roles);
+  if (controlItems.length > 0) {
+    groups.push({
+      id: 'governance',
+      label: 'Verifikasi & Kelola',
+      items: controlItems.map((item) => {
+        if (item.id === 'cc-home' && roles.includes('ADMIN')) {
+          return { ...item, label: 'Ringkasan Admin', shortLabel: 'Admin' };
+        }
+        if (item.id === 'cc-home' && roles.includes('MANAGEMENT') && !roles.includes('ADMIN')) {
+          return { ...item, label: 'Ringkasan Eksekutif', shortLabel: 'Eksekutif' };
+        }
+        if (item.id === 'cc-home' && roles.includes('REVIEWER')) {
+          return { ...item, label: 'Ringkasan Peninjau', shortLabel: 'Peninjau' };
+        }
+        return item;
+      }),
+    });
+  }
+
+  groups.push({
+    id: 'help',
+    label: 'Panduan',
+    items: [HELP_CENTER_NAV_ITEM],
+  });
+
+  return groups;
+}
+
+/** Single compact mobile bottom bar (max 5 taps, zero stacked bars). */
+export function getUnifiedMobileTabs(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): NavItemConfig[] {
+  if (user.status !== 'active') return [];
+  const roles = getUniqueRoleCodes(user);
+  const access = resolveModuleAccess(user);
+
+  const isPureEmployee = roles.length === 1 && roles[0] === 'EMPLOYEE' && !access.isMultiModule;
+  if (isPureEmployee) {
+    return [
+      PARTICIPANT_NAV_ITEMS[0]!,
+      PARTICIPANT_NAV_ITEMS[1]!,
+      PARTICIPANT_PRIMARY_ACTION,
+      PARTICIPANT_NAV_ITEMS[2]!,
+      PARTICIPANT_NAV_ITEMS[3]!,
+    ];
+  }
+
+  const tabs: NavItemConfig[] = [];
+
+  if (access.isMultiModule) {
+    tabs.push({
+      id: 'unified-home',
+      href: '/home',
+      label: 'Beranda',
+      shortLabel: 'Beranda',
+      icon: 'home',
+      exact: true,
+    });
+  }
+
+  const operationalItem = getOperationalCommandNavItem(user);
+  if (operationalItem) {
+    tabs.push({ ...operationalItem, shortLabel: 'Command' });
+  }
+
+  if (roles.includes('EMPLOYEE') && !roles.includes('ADMIN')) {
+    tabs.push(PARTICIPANT_PRIMARY_ACTION);
+  }
+
+  if (roles.includes('ADMIN') || roles.includes('REVIEWER')) {
+    tabs.push({
+      id: 'm-review',
+      href: '/reviewer/queue',
+      label: 'Antrean Review',
+      shortLabel: 'Review',
+      icon: 'checkSquare',
+      matchPrefixes: ['/reviewer'],
+    });
+  }
+
+  if (roles.includes('ADMIN')) {
+    tabs.push({
+      id: 'm-campaigns',
+      href: '/admin/campaigns',
+      label: 'Kompetisi',
+      shortLabel: 'Kompetisi',
+      icon: 'clipboard',
+      matchPrefixes: ['/admin/campaigns'],
+    });
+    tabs.push({
+      id: 'm-participants',
+      href: '/admin/participants',
+      label: 'Peserta',
+      shortLabel: 'Peserta',
+      icon: 'users',
+      matchPrefixes: ['/admin/participants', '/admin/rewards'],
+    });
+  }
+
+  if (roles.includes('MANAGEMENT')) {
+    tabs.push({
+      id: 'm-mgmt',
+      href: '/management',
+      label: 'Eksekutif',
+      shortLabel: 'Eksekutif',
+      icon: 'barChart',
+      exact: true,
+    });
+    tabs.push({
+      id: 'm-reports',
+      href: '/management/reports',
+      label: 'Laporan',
+      shortLabel: 'Laporan',
+      icon: 'fileText',
+      matchPrefixes: ['/management/reports'],
+    });
+  }
+
+  if (roles.includes('EMPLOYEE')) {
+    tabs.push(PARTICIPANT_NAV_ITEMS[2]!);
+    tabs.push(PARTICIPANT_NAV_ITEMS[3]!);
+  }
+
+  tabs.push(HELP_CENTER_NAV_ITEM);
+  return tabs.slice(0, 5);
+}
+
+export function resolveShellHeaderTitle(pathname: string): string {
+  if (pathname === '/home') return 'Beranda Utama';
+  if (pathname === '/command-center' || pathname.startsWith('/command-center/')) {
+    return 'Command Center';
+  }
+  if (pathname === '/guidebook' || pathname.startsWith('/guidebook/')) {
+    return 'Pusat Bantuan';
+  }
+  if (pathname === '/profile' || pathname === '/employee/profile') {
+    return 'Profil & Preferensi';
+  }
+  if (pathname.startsWith('/employee')) return 'Pencapaian & Poin';
+  if (pathname.startsWith('/reviewer')) return 'Verifikasi Pencapaian';
+  if (pathname.startsWith('/admin')) return 'Administrasi Program';
+  if (pathname.startsWith('/management')) return 'Ringkasan Eksekutif';
+  return 'AREA 3 Platform';
 }

@@ -27,8 +27,10 @@ export function RewardRecognitionCard({
     summaryHint = 'Target poin terpenuhi · penetapan resmi menunggu evaluasi admin';
   }
 
+  const hasConfirmedAwards = awardsCount > 0;
+
   return (
-    <Card>
+    <Card className={hasConfirmedAwards ? 'arena-celebrate border-brand-gold/55' : undefined}>
       <CardHeader className="flex-row items-start justify-between gap-2 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-gold/40 bg-accent text-accent-foreground">

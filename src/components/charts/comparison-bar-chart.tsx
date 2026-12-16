@@ -1,10 +1,11 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -13,7 +14,7 @@ import {
 } from 'recharts';
 
 import { StaticIllustration } from '@/components/arena/illustrations';
-import { formatPoints } from '@/lib/utils';
+import { cn, formatPoints } from '@/lib/utils';
 
 export interface ComparisonDatum {
   name: string;
@@ -42,8 +43,12 @@ export function ComparisonBarChart({
     () => true,
     () => false,
   );
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [metricMode, setMetricMode] = useState<'points' | 'share'>('points');
+
   const hasNonZero = data.some((item) => item.points !== 0);
   const hasNegative = data.some((item) => item.points < 0);
+  const totalPositive = data.reduce((sum, item) => sum + Math.max(0, item.points), 0);
 
   if (!data.length || !hasNonZero) {
     return (
@@ -61,13 +66,68 @@ export function ComparisonBarChart({
         ? 'var(--brand-muted-gold)'
         : 'var(--primary)';
 
+  const chartData = data.map((row) => ({
+    name: row.name,
+    points: row.points,
+    value:
+      metricMode === 'share' && totalPositive > 0
+        ? Number(((Math.max(0, row.points) / totalPositive) * 100).toFixed(1))
+        : row.points,
+  }));
+
+  const focusedRow = selectedName ? (data.find((d) => d.name === selectedName) ?? null) : null;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
+      {!hasNegative && totalPositive > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5">
+            <button
+              type="button"
+              onClick={() => setMetricMode('points')}
+              className={cn(
+                'min-h-8 rounded-md px-2.5 text-xs font-medium transition-colors',
+                metricMode === 'points'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Total Poin
+            </button>
+            <button
+              type="button"
+              onClick={() => setMetricMode('share')}
+              className={cn(
+                'min-h-8 rounded-md px-2.5 text-xs font-medium transition-colors',
+                metricMode === 'share'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Kontribusi %
+            </button>
+          </div>
+          {focusedRow ? (
+            <button
+              type="button"
+              onClick={() => setSelectedName(null)}
+              className="text-xs font-medium text-primary hover:underline dark:text-brand-gold"
+            >
+              Fokus: {focusedRow.name} (Reset)
+            </button>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">
+              Klik segmen di bawah untuk sorot detail
+            </span>
+          )}
+        </div>
+      ) : null}
+
       <div className="h-56 w-full min-w-0" role="img" aria-label={title}>
         {isMounted ? (
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart
-              data={[...data]}
+              data={chartData}
               margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
               barCategoryGap="24%"
             >
@@ -91,10 +151,12 @@ export function ComparisonBarChart({
               <YAxis
                 width={48}
                 tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
-                tickFormatter={(value: number) => formatPoints(value)}
+                tickFormatter={(value: number) =>
+                  metricMode === 'share' ? `${value}%` : formatPoints(value)
+                }
                 axisLine={false}
                 tickLine={false}
-                allowDecimals={false}
+                allowDecimals={metricMode === 'share'}
               />
               {hasNegative ? <ReferenceLine y={0} stroke="var(--border)" /> : null}
               <Tooltip
@@ -107,18 +169,33 @@ export function ComparisonBarChart({
                   boxShadow: 'var(--surface-shadow-md)',
                   color: 'var(--popover-foreground)',
                 }}
-                formatter={(value) => [
-                  `${formatPoints(Number(value ?? 0))} poin`,
-                  'Poin Terverifikasi',
-                ]}
+                formatter={(_value, _name, item) => {
+                  const pts = Number(item?.payload?.points ?? 0);
+                  const pct =
+                    totalPositive > 0 ? ((Math.max(0, pts) / totalPositive) * 100).toFixed(1) : '0';
+                  return [
+                    metricMode === 'share'
+                      ? `${pct}% (${formatPoints(pts)} poin)`
+                      : `${formatPoints(pts)} poin${totalPositive > 0 ? ` (${pct}%)` : ''}`,
+                    'Terverifikasi',
+                  ];
+                }}
               />
               <Bar
-                dataKey="points"
+                dataKey="value"
                 fill={fillColor}
                 radius={[6, 6, 0, 0]}
                 maxBarSize={48}
                 isAnimationActive={false}
-              />
+              >
+                {chartData.map((entry) => (
+                  <Cell
+                    key={entry.name}
+                    fill={selectedName === entry.name ? 'var(--brand-muted-gold)' : fillColor}
+                    fillOpacity={selectedName && selectedName !== entry.name ? 0.35 : 1}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         ) : (
@@ -126,19 +203,33 @@ export function ComparisonBarChart({
         )}
       </div>
 
-      {/* Compact metric strip for quick comparison across viewports */}
+      {/* Interactive Segment Filter / Comparison Strip */}
       <div className="flex flex-wrap gap-2">
-        {data.map((row) => (
-          <div
-            key={row.name}
-            className="flex min-w-[168px] flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-elevated/60 px-3 py-2 text-xs"
-          >
-            <span className="font-medium text-muted-foreground">{row.name}</span>
-            <span className="shrink-0 font-semibold tabular-nums text-foreground">
-              {formatPoints(row.points)} poin
-            </span>
-          </div>
-        ))}
+        {data.map((row) => {
+          const isSelected = selectedName === row.name;
+          const pct =
+            totalPositive > 0 ? ((Math.max(0, row.points) / totalPositive) * 100).toFixed(0) : null;
+          return (
+            <button
+              key={row.name}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedName((prev) => (prev === row.name ? null : row.name))}
+              className={cn(
+                'flex min-h-10 min-w-[160px] flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors',
+                isSelected
+                  ? 'border-brand-gold/65 bg-accent text-accent-foreground'
+                  : 'border-border/70 bg-elevated/60 text-foreground hover:bg-muted/70',
+              )}
+            >
+              <span className="truncate font-medium">{row.name}</span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                {formatPoints(row.points)} poin
+                {pct && metricMode === 'share' ? ` (${pct}%)` : ''}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Accessible tabular summary for screen readers */}

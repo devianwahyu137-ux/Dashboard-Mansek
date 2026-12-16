@@ -23,7 +23,6 @@ import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getAdminMetrics } from '@/features/governance/server';
-import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatAuditActionLabel } from '@/lib/presentation/labels';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
 import { formatPoints, unwrapRelation } from '@/lib/utils';
@@ -32,7 +31,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminWorkspacePage() {
   const user = await requireWorkspaceAccess('/admin');
-  const roles = getUniqueRoleCodes(user);
   const metrics = await getAdminMetrics();
 
   const auditTimeline: TimelineEntry[] = metrics.recentAudit.map((row) => {
@@ -50,17 +48,12 @@ export default async function AdminWorkspacePage() {
   return (
     <ContentContainer variant="dashboard" className="space-y-7">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Administrasi Program"
         title={`Ringkasan Operasional — ${user.fullName}`}
         description="Pusat kendali antrean verifikasi, konfigurasi kompetisi Area 3, dan kesiapan distribusi reward."
         status="Administrator"
         actions={
           <div className="flex flex-wrap gap-2">
-            {roles.includes('MANAGEMENT') ? (
-              <Link href="/management" className={buttonVariants({ variant: 'outline' })}>
-                Mode Eksekutif
-              </Link>
-            ) : null}
             <Link href="/admin/campaigns" className={buttonVariants({ variant: 'outline' })}>
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               <span>Kelola Kompetisi</span>

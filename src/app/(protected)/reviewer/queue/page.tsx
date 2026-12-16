@@ -94,7 +94,7 @@ export default async function ReviewerQueuePage({
   return (
     <ContentContainer variant="wide" className="space-y-5">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Verifikasi Pencapaian"
         breadcrumbs={[{ label: 'Ringkasan', href: '/reviewer' }, { label: 'Pusat Persetujuan' }]}
         title="Pusat Persetujuan Pengajuan"
         description="Periksa klaim, bukti aktivitas, serta poin terhitung secara berdampingan tanpa berpindah halaman."

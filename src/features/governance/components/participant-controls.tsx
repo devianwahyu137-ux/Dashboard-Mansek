@@ -310,7 +310,7 @@ export function ParticipantManageDialog({
       <ConfirmDialog
         open={confirmDeactivate}
         title="Nonaktifkan atau tangguhkan akun ini?"
-        description={`Pengguna ${fullName} tidak lagi dapat masuk ke Participant Hub maupun Control Center sampai diaktifkan kembali. Data poin dan pengajuan tetap tersimpan.`}
+        description={`Pengguna ${fullName} tidak lagi dapat masuk ke Gamification maupun Command Center sampai diaktifkan kembali. Data poin dan pengajuan tetap tersimpan.`}
         confirmLabel="Ya, Ubah Status Akun"
         destructive
         pending={scopePending}

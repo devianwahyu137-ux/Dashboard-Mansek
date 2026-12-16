@@ -4,10 +4,13 @@ import {
   getAuthorizedHubLinks,
   getControlCenterNavItems,
   getOperationalCommandNavItem,
+  getUnifiedMobileTabs,
+  getUnifiedTaskNavGroups,
   isNavItemActive,
   PARTICIPANT_NAV_ITEMS,
   PARTICIPANT_PRIMARY_ACTION,
   resolveActiveHub,
+  resolveShellHeaderTitle,
 } from '@/lib/navigation/config';
 
 describe('Two-Hub navigation configuration', () => {
@@ -98,5 +101,84 @@ describe('Two-Hub navigation configuration', () => {
     });
     expect(adminItem?.href).toBe('/command-center');
     expect(adminItem?.label).toBe('Command Center');
+  });
+
+  it('builds unified permission-driven task navigation and single <=5 mobile tab bars without hub switching', () => {
+    const pureEmployeeGroups = getUnifiedTaskNavGroups({
+      status: 'active',
+      roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
+      ccPermissions: [],
+    });
+    expect(pureEmployeeGroups.map((g) => g.id)).toEqual(['gamification', 'help']);
+    expect(
+      getUnifiedMobileTabs({
+        status: 'active',
+        roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
+        ccPermissions: [],
+      }).map((t) => t.href),
+    ).toEqual([
+      '/employee',
+      '/employee/campaigns',
+      '/employee/submissions/new',
+      '/employee/leaderboard',
+      '/employee/submissions',
+    ]);
+
+    const employeePicGroups = getUnifiedTaskNavGroups({
+      status: 'active',
+      roles: [{ roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null }],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: 'r1',
+          regionCode: 'JABAR_JUARA',
+          allowAreaScope: false,
+          allowBuddyScope: false,
+        },
+      ],
+    });
+    expect(employeePicGroups.map((g) => g.id)).toEqual([
+      'home',
+      'command-center',
+      'gamification',
+      'help',
+    ]);
+
+    const adminTabs = getUnifiedMobileTabs({
+      status: 'active',
+      roles: [{ roleCode: 'ADMIN', regionId: null, teamId: null }],
+      ccPermissions: [],
+    });
+    expect(adminTabs.length).toBeLessThanOrEqual(5);
+    expect(adminTabs.map((t) => t.href)).toContain('/home');
+    expect(adminTabs.map((t) => t.href)).toContain('/command-center');
+
+    const reviewerPicTabs = getUnifiedMobileTabs({
+      status: 'active',
+      roles: [
+        { roleCode: 'EMPLOYEE', regionId: 'r1', teamId: null },
+        { roleCode: 'REVIEWER', regionId: 'r1', teamId: null },
+      ],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: 'r1',
+          regionCode: 'JABAR_JUARA',
+          allowAreaScope: false,
+          allowBuddyScope: false,
+        },
+      ],
+    });
+    expect(reviewerPicTabs.map((t) => t.href)).toEqual([
+      '/home',
+      '/command-center',
+      '/employee/submissions/new',
+      '/reviewer/queue',
+      '/employee/leaderboard',
+    ]);
+
+    expect(resolveShellHeaderTitle('/home')).toBe('Beranda Utama');
+    expect(resolveShellHeaderTitle('/command-center')).toBe('Command Center');
+    expect(resolveShellHeaderTitle('/guidebook')).toBe('Pusat Bantuan');
   });
 });

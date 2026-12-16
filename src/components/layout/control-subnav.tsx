@@ -10,7 +10,7 @@ export interface SubnavItem {
 
 export function ControlSubnav({
   items,
-  ariaLabel = 'Navigasi sub-bagian Control Center',
+  ariaLabel = 'Navigasi sub-bagian Administrasi',
 }: {
   items: readonly SubnavItem[];
   ariaLabel?: string;

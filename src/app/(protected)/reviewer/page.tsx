@@ -12,7 +12,6 @@ import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireWorkspaceAccess } from '@/features/auth/server';
 import { getReviewerQueue } from '@/features/governance/server';
-import { getUniqueRoleCodes } from '@/lib/auth/rbac';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
 import { formatPoints, unwrapRelation } from '@/lib/utils';
 
@@ -20,32 +19,20 @@ export const dynamic = 'force-dynamic';
 
 export default async function ReviewerWorkspacePage() {
   const user = await requireWorkspaceAccess('/reviewer');
-  const roles = getUniqueRoleCodes(user);
   const queue = await getReviewerQueue({ statusGroup: 'pending', pageSize: 8 });
 
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Verifikasi Pencapaian"
         title={`Ringkasan Peninjau — ${user.fullName}`}
         description={`Akses verifikasi dibatasi pada wilayah kerja yang ditugaskan (${user.regionName ?? 'Area 3'}). Pengajuan milik sendiri otomatis diblokir oleh sistem.`}
         status="Peninjau"
         actions={
-          <div className="flex flex-wrap gap-2">
-            {roles.includes('ADMIN') ? (
-              <Link href="/admin" className={buttonVariants({ variant: 'outline' })}>
-                Ringkasan Admin
-              </Link>
-            ) : roles.includes('MANAGEMENT') ? (
-              <Link href="/management" className={buttonVariants({ variant: 'outline' })}>
-                Ringkasan Eksekutif
-              </Link>
-            ) : null}
-            <Link href="/reviewer/queue" className={buttonVariants()}>
-              <CheckSquare className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Pusat Persetujuan</span>
-            </Link>
-          </div>
+          <Link href="/reviewer/queue" className={buttonVariants()}>
+            <CheckSquare className="h-4 w-4" aria-hidden="true" />
+            <span>Buka Pusat Persetujuan</span>
+          </Link>
         }
       />
 

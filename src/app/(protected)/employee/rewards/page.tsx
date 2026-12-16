@@ -163,9 +163,20 @@ export default async function RewardsPage() {
             });
 
             const pointsMet = required === 0 || rewardPoints >= required;
+            const isConfirmedAward = Boolean(
+              award && ['awarded', 'pending_fulfillment', 'fulfilled'].includes(award.status),
+            );
 
             return (
-              <Card key={reward.id} variant="default" className="flex flex-col justify-between">
+              <Card
+                key={reward.id}
+                variant={isConfirmedAward ? 'elevated' : 'default'}
+                className={
+                  isConfirmedAward
+                    ? 'arena-celebrate flex flex-col justify-between border-brand-gold/55'
+                    : 'flex flex-col justify-between'
+                }
+              >
                 <CardHeader className="pb-3">
                   <div className="flex items-start gap-3.5">
                     <RewardBadgeSvg variant={stateInfo.svgVariant} />

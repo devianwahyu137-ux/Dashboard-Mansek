@@ -29,8 +29,8 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <header className="mb-6 flex flex-col gap-4 border-b border-border/80 pb-5 md:flex-row md:items-end md:justify-between">
-      <div className="min-w-0 space-y-2">
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border/80 pb-5">
+      <div className="min-w-[min(100%,22rem)] flex-1 space-y-2">
         {breadcrumbs && breadcrumbs.length > 0 ? (
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs">
             {breadcrumbs.map((crumb, index) => (
@@ -74,7 +74,7 @@ export function PageHeader({
       </div>
 
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
+        <div className="flex max-w-full flex-wrap items-center gap-2.5">{actions}</div>
       ) : null}
     </header>
   );

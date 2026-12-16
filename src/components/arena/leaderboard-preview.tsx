@@ -138,10 +138,7 @@ export function ResponsivePodium({ entries }: { entries: readonly LeaderboardDis
         : 'md:grid-cols-3 md:items-end';
 
   return (
-    <div
-      className={cn('arena-enter grid gap-3.5', gridColsClass)}
-      aria-label="Podium peringkat teratas"
-    >
+    <div className={cn('grid gap-3.5', gridColsClass)} aria-label="Podium peringkat teratas">
       {topThree.map((entry, idx) => {
         const tierKey = (
           entry.rank === 1 || entry.rank === 2 || entry.rank === 3 ? entry.rank : 3
@@ -149,6 +146,8 @@ export function ResponsivePodium({ entries }: { entries: readonly LeaderboardDis
         const style = PODIUM_TIER_STYLES[tierKey];
         const Icon = entry.rank === 1 ? Crown : entry.rank === 2 ? Medal : Award;
         const isTied = (rankCounts.get(entry.rank) ?? 0) > 1;
+        const podiumRevealClass =
+          tierKey === 1 ? 'arena-podium-1' : tierKey === 2 ? 'arena-podium-2' : 'arena-podium-3';
         // Mobile keeps DOM order (#1 -> #2 -> #3); desktop 3-slot centers slot 0 (#1) above #2/#3
         const desktopOrderClass =
           topThree.length === 3
@@ -163,8 +162,19 @@ export function ResponsivePodium({ entries }: { entries: readonly LeaderboardDis
           <Card
             key={entry.userId}
             variant={entry.rank === 1 ? 'elevated' : 'default'}
-            className={cn('p-4 sm:p-5', style.cardClass, desktopOrderClass)}
+            className={cn(
+              'arena-interactive relative overflow-hidden p-4 sm:p-5',
+              style.cardClass,
+              podiumRevealClass,
+              desktopOrderClass,
+            )}
           >
+            {entry.rank === 1 ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-brand-gold"
+              />
+            ) : null}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span

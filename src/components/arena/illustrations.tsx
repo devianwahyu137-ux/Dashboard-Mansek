@@ -171,56 +171,85 @@ export function ArenaHeroIllustration({ className }: { className?: string }) {
 
 /**
  * Subtle editorial geometry for desktop/tablet Login narrative side panel.
+ * Respects reduced-motion and provides explicit pause control for calm ambient motion.
  */
 export function LoginArenaIllustration({ className }: { className?: string }) {
+  const [userPaused, setUserPaused] = useState(false);
+
   return (
-    <svg
-      viewBox="0 0 220 76"
-      width="220"
-      height="76"
-      fill="none"
-      aria-hidden="true"
-      className={cn('h-auto w-full max-w-[220px]', className)}
+    <div
+      data-motion-paused={userPaused ? 'true' : undefined}
+      className={cn('relative inline-flex items-center justify-center', className)}
     >
-      <line
-        x1="8"
-        y1="64"
-        x2="212"
-        y2="64"
-        stroke="rgba(255,255,255,0.16)"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-      />
-      <rect x="20" y="42" width="16" height="22" rx="3" fill="rgba(255,255,255,0.12)" />
-      <rect x="44" y="30" width="16" height="34" rx="3" fill="rgba(255,255,255,0.2)" />
-      <rect
-        x="68"
-        y="18"
-        width="18"
-        height="46"
-        rx="4"
-        fill="rgba(231,189,115,0.28)"
-        stroke="#E7BD73"
-        strokeWidth="1.25"
-      />
-      <rect x="94" y="28" width="16" height="36" rx="3" fill="rgba(70,184,155,0.24)" />
-      <rect x="118" y="38" width="16" height="26" rx="3" fill="rgba(255,255,255,0.12)" />
-      <path
-        d="M28 36L52 24L77 12L102 22L126 30"
-        stroke="#E7BD73"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="77" cy="12" r="3.5" fill="#E7BD73" />
-      <circle cx="172" cy="36" r="18" stroke="rgba(231,189,115,0.3)" strokeDasharray="3 4" />
-      <path
-        d="M165 36.5L170 41.5L180 31.5"
-        stroke="#46B89B"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-    </svg>
+      <svg
+        viewBox="0 0 220 76"
+        width="220"
+        height="76"
+        fill="none"
+        aria-hidden="true"
+        className="h-auto w-full max-w-[220px]"
+      >
+        <line
+          x1="8"
+          y1="64"
+          x2="212"
+          y2="64"
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <rect x="20" y="42" width="16" height="22" rx="3" fill="rgba(255,255,255,0.12)" />
+        <rect x="44" y="30" width="16" height="34" rx="3" fill="rgba(255,255,255,0.2)" />
+        <rect
+          x="68"
+          y="18"
+          width="18"
+          height="46"
+          rx="4"
+          fill="rgba(231,189,115,0.28)"
+          stroke="#E7BD73"
+          strokeWidth="1.25"
+        />
+        <rect x="94" y="28" width="16" height="36" rx="3" fill="rgba(70,184,155,0.24)" />
+        <rect x="118" y="38" width="16" height="26" rx="3" fill="rgba(255,255,255,0.12)" />
+        <path
+          d="M28 36L52 24L77 12L102 22L126 30"
+          stroke="#E7BD73"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="77" cy="12" r="3.5" fill="#E7BD73" className="arena-float" />
+        <circle
+          cx="172"
+          cy="36"
+          r="18"
+          stroke="rgba(231,189,115,0.35)"
+          strokeDasharray="3 4"
+          className="arena-orbit"
+        />
+        <path
+          d="M165 36.5L170 41.5L180 31.5"
+          stroke="#46B89B"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      <button
+        type="button"
+        onClick={() => setUserPaused((prev) => !prev)}
+        aria-label={userPaused ? 'Putar ilustrasi login' : 'Jeda ilustrasi login'}
+        title={userPaused ? 'Putar ilustrasi' : 'Jeda ilustrasi'}
+        className="absolute right-0 bottom-0 inline-flex h-6 w-6 items-center justify-center rounded border border-white/15 bg-white/10 text-white/75 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
+      >
+        {userPaused ? (
+          <Play className="h-2.5 w-2.5" aria-hidden="true" />
+        ) : (
+          <Pause className="h-2.5 w-2.5" aria-hidden="true" />
+        )}
+      </button>
+    </div>
   );
 }
 

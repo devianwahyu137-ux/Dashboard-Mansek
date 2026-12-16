@@ -1,0 +1,141 @@
+import { getCommandCenterOverview } from '@/features/command-center/server';
+import {
+  getCompetitionCatalog,
+  getEmployeeSubmissions,
+  getEmployeeVerifiedBalance,
+  getLeaderboardData,
+} from '@/features/employee/server';
+import { getReviewerQueue } from '@/features/governance/server';
+import { getReportingData } from '@/features/reporting/server';
+import { type AuthorizedUser, getUniqueRoleCodes, resolveModuleAccess } from '@/lib/auth/rbac';
+
+export interface UnifiedHomeSummary {
+  access: ReturnType<typeof resolveModuleAccess>;
+  roles: ReturnType<typeof getUniqueRoleCodes>;
+  commandCenter: {
+    executionRatePct: number;
+    activeProgramCount: number;
+    outstandingCount: number;
+    marginPct: number | null;
+    marginMet: boolean | null;
+    alertsCount: number;
+    topAlerts: Array<{ id: string; title: string; outstandingCount: number }>;
+    nextAgenda: { title: string; isoDate: string; note: string } | null;
+  } | null;
+  employee: {
+    activeCampaignId: string | null;
+    activeCampaignTitle: string | null;
+    verifiedPoints: number;
+    rankPosition: number | null;
+    revisionCount: number;
+    pendingCount: number;
+    approvedCount: number;
+  } | null;
+  governance: {
+    pendingReviewCount: number;
+    revisionReviewCount: number;
+  } | null;
+  management: {
+    participationRate: number;
+    approvalRate: number;
+    totalAwardedPoints: number;
+  } | null;
+}
+
+export async function getUnifiedHomeSummary(user: AuthorizedUser): Promise<UnifiedHomeSummary> {
+  const access = resolveModuleAccess(user);
+  const roles = getUniqueRoleCodes(user);
+  const hasEmployee = roles.includes('EMPLOYEE');
+  const canReview = roles.includes('REVIEWER') || roles.includes('ADMIN');
+  const hasManagement = roles.includes('MANAGEMENT');
+
+  const [ccRes, catalogRes, subRes, balanceRes, queueRes, reportRes] = await Promise.all([
+    access.hasCommandCenter ? getCommandCenterOverview(user) : Promise.resolve(null),
+    hasEmployee ? getCompetitionCatalog(user.id) : Promise.resolve(null),
+    hasEmployee ? getEmployeeSubmissions(user.id) : Promise.resolve(null),
+    hasEmployee ? getEmployeeVerifiedBalance(user.id) : Promise.resolve(null),
+    canReview ? getReviewerQueue({ statusGroup: 'pending', pageSize: 1 }) : Promise.resolve(null),
+    hasManagement ? getReportingData({}) : Promise.resolve(null),
+  ]);
+
+  let commandCenter: UnifiedHomeSummary['commandCenter'] = null;
+  const ccData = ccRes?.data ?? null;
+  if (ccData) {
+    const marginKpi = ccData.kpis.find((k) => k.code === 'pre_eligible_margin') ?? null;
+    const upcoming = ccData.radar.dates
+      .filter((d) => d.iso >= ccData.radar.todayIso)
+      .flatMap((d) => d.entries);
+
+    commandCenter = {
+      executionRatePct: ccData.scorecard.executionRatePct,
+      activeProgramCount: ccData.scorecard.trackedItems,
+      outstandingCount: ccData.scorecard.outstandingCount,
+      marginPct: marginKpi?.areaAchievementPct ?? null,
+      marginMet: marginKpi?.isAreaTargetMet ?? null,
+      alertsCount: ccData.alerts.length,
+      topAlerts: ccData.alerts.slice(0, 3).map((a) => ({
+        id: a.programId,
+        title: a.title,
+        outstandingCount: a.outstandingCount,
+      })),
+      nextAgenda: upcoming[0]
+        ? { title: upcoming[0].title, isoDate: upcoming[0].isoDate, note: upcoming[0].note }
+        : null,
+    };
+  }
+
+  let employee: UnifiedHomeSummary['employee'] = null;
+  if (hasEmployee && catalogRes && subRes && balanceRes) {
+    const activeRunning = catalogRes.campaigns.filter(
+      (c) => c.status === 'active' && new Date(c.starts_at).getTime() <= catalogRes.serverNowMs,
+    );
+    const currentCamp =
+      activeRunning[0] ?? catalogRes.campaigns.find((c) => c.status === 'active') ?? null;
+    const leaderboardRes = currentCamp
+      ? await getLeaderboardData({ campaignId: currentCamp.id, campaignStatus: currentCamp.status })
+      : null;
+    const personalRank = leaderboardRes?.entries.find(
+      (r) => r.is_current_user || r.employee_code === user.employeeCode,
+    );
+
+    employee = {
+      activeCampaignId: currentCamp?.id ?? null,
+      activeCampaignTitle: currentCamp?.title ?? null,
+      verifiedPoints: currentCamp
+        ? (balanceRes.byCampaign[currentCamp.id] ?? 0)
+        : balanceRes.totalPoints,
+      rankPosition:
+        personalRank && personalRank.total_points > 0 ? personalRank.rank_position : null,
+      revisionCount: subRes.data.filter((s) => s.status === 'revision_requested').length,
+      pendingCount: subRes.data.filter((s) => ['submitted', 'under_review'].includes(s.status))
+        .length,
+      approvedCount: subRes.data.filter((s) => s.status === 'approved').length,
+    };
+  }
+
+  const governance =
+    canReview && queueRes
+      ? {
+          pendingReviewCount: queueRes.counts.pending,
+          revisionReviewCount: queueRes.counts.revision,
+        }
+      : null;
+
+  const management =
+    hasManagement && reportRes?.data?.metrics
+      ? {
+          participationRate: reportRes.data.metrics.participationRate,
+          approvalRate: reportRes.data.metrics.approvalRate,
+          totalAwardedPoints: reportRes.data.metrics.totalAwardedPoints,
+        }
+      : null;
+
+  return {
+    access,
+    roles,
+    commandCenter,
+    employee,
+    governance,
+    management,
+  };
+}

@@ -6,9 +6,8 @@ import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { getSessionUser } from '@/features/auth/server';
 import {
-  canAccessRoute,
-  getUniqueRoleCodes,
-  resolveDefaultRouteForRoles,
+  canAccessUserRoute,
+  resolveV3LandingRoute,
   sanitizeInternalNextPath,
 } from '@/lib/auth/rbac';
 
@@ -24,11 +23,8 @@ export default async function LoginPage({
 
   const user = await getSessionUser();
   if (user) {
-    const roleCodes = getUniqueRoleCodes(user);
     const destination =
-      safeNext && canAccessRoute(roleCodes, safeNext)
-        ? safeNext
-        : resolveDefaultRouteForRoles(roleCodes);
+      safeNext && canAccessUserRoute(user, safeNext) ? safeNext : resolveV3LandingRoute(user);
     redirect(destination);
   }
 

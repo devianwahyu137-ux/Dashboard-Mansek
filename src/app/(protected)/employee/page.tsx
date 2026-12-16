@@ -9,6 +9,7 @@ import {
   type LeaderboardDisplayRow,
 } from '@/components/arena/leaderboard-preview';
 import { RewardRecognitionCard } from '@/components/arena/reward-recognition-card';
+import { FirstUseGuide } from '@/components/help/first-use-guide';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ContentContainer } from '@/components/ui/content-container';
@@ -29,6 +30,12 @@ import {
   getEmployeeVerifiedBalance,
   getLeaderboardData,
 } from '@/features/employee/server';
+import {
+  canManageCommandCenter,
+  canViewCommandCenter,
+  getUniqueRoleCodes,
+  isManagementOnlyUser,
+} from '@/lib/auth/rbac';
 import { formatJakartaDateOnly, formatJakartaDateTime } from '@/lib/time/jakarta';
 import { formatPoints } from '@/lib/utils';
 
@@ -179,6 +186,16 @@ export default async function EmployeeWorkspacePage() {
       {dataError ? (
         <StateBanner tone="error" title="Sebagian data gagal dimuat" description={dataError} />
       ) : null}
+
+      <FirstUseGuide
+        userId={user.id}
+        hasCommandCenter={canViewCommandCenter(user)}
+        hasGamification
+        hasEmployeeRole
+        canReview={getUniqueRoleCodes(user).some((r) => r === 'REVIEWER' || r === 'ADMIN')}
+        canManageAdmin={canManageCommandCenter(user)}
+        isManagementOnly={isManagementOnlyUser(user)}
+      />
 
       {/* Reserved exclusively for actionable revision alerts */}
       {revisionCount > 0 ? (

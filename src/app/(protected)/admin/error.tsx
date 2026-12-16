@@ -8,5 +8,5 @@ export default function AdminError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return <RouteErrorBanner title="Data Control Center tidak dapat dimuat" reset={reset} />;
+  return <RouteErrorBanner title="Data Administrasi Program tidak dapat dimuat" reset={reset} />;
 }

@@ -38,7 +38,7 @@ export default async function AdminRewardsPage({
   return (
     <ContentContainer variant="dashboard" className="space-y-6">
       <PageHeader
-        eyebrow="Control Center"
+        eyebrow="Administrasi Program"
         breadcrumbs={[
           { label: 'Ringkasan', href: '/admin' },
           { label: 'Peserta & Reward', href: '/admin/participants' },
