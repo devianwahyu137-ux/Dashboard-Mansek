@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { type LoginInput, loginSchema } from '@/features/auth/schemas';
 import { getSessionUser, requireSessionUser } from '@/features/auth/server';
 import {
-  canAccessRoute,
+  canAccessUserRoute,
   getUniqueRoleCodes,
   resolveDefaultRouteForRoles,
   sanitizeInternalNextPath,
@@ -63,9 +63,11 @@ export async function signInWithPasswordAction(input: LoginInput): Promise<AuthA
   const roleCodes = getUniqueRoleCodes(sessionUser);
   const safeNext = sanitizeInternalNextPath(parsed.data.next);
   const destination =
-    safeNext && canAccessRoute(roleCodes, safeNext)
+    safeNext && canAccessUserRoute(sessionUser, safeNext)
       ? safeNext
-      : resolveDefaultRouteForRoles(roleCodes);
+      : roleCodes.length > 0
+        ? resolveDefaultRouteForRoles(roleCodes)
+        : '/unauthorized';
 
   try {
     await supabase.from('audit_logs').insert({

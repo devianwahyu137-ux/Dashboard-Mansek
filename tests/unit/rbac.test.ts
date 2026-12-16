@@ -3,10 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   type AuthorizedUser,
   canAccessRoute,
+  canAccessUserRoute,
+  canEditCommandCenterKpiRegion,
+  canEditCommandCenterScope,
+  canManageCommandCenter,
   canReviewSubmission,
   getUniqueRoleCodes,
   isProtectedPath,
+  resolveCommandCenterAccessLevel,
   resolveDefaultRouteForRoles,
+  resolveModuleAccess,
+  resolveV3LandingRoute,
   sanitizeInternalNextPath,
 } from '@/lib/auth/rbac';
 
@@ -135,5 +142,88 @@ describe('RBAC & authorization guards', () => {
         teamId: 'team-bandung',
       }),
     ).toBe(false);
+  });
+
+  it('resolves V3 integrated permissions, landing routes, PIC regional boundaries, and Management read-only lock', () => {
+    const pureEmployee = makeUser();
+    expect(resolveModuleAccess(pureEmployee)).toEqual({
+      hasCommandCenter: false,
+      hasGamification: true,
+      isMultiModule: false,
+      commandCenterLevel: 'none',
+      isManagementOnly: false,
+    });
+    expect(resolveV3LandingRoute(pureEmployee)).toBe('/employee');
+    expect(canAccessUserRoute(pureEmployee, '/command-center')).toBe(false);
+
+    const ccOnlyPic = makeUser({
+      roles: [],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: 'region-jabar',
+          regionCode: 'JABAR_JUARA',
+          allowAreaScope: false,
+          allowBuddyScope: false,
+        },
+      ],
+    });
+    expect(resolveV3LandingRoute(ccOnlyPic)).toBe('/command-center');
+    expect(canAccessUserRoute(ccOnlyPic, '/command-center')).toBe(true);
+    expect(canAccessUserRoute(ccOnlyPic, '/employee')).toBe(false);
+    expect(
+      canEditCommandCenterScope(ccOnlyPic, { scopeCode: 'JABAR_JUARA', regionId: 'region-jabar' }),
+    ).toBe(true);
+    expect(
+      canEditCommandCenterScope(ccOnlyPic, { scopeCode: 'JATENG_DIY', regionId: 'region-jateng' }),
+    ).toBe(false);
+    expect(canEditCommandCenterScope(ccOnlyPic, { scopeCode: 'AREA_3', regionId: null })).toBe(
+      false,
+    );
+    expect(canEditCommandCenterKpiRegion(ccOnlyPic, 'region-jabar')).toBe(true);
+    expect(canEditCommandCenterKpiRegion(ccOnlyPic, 'region-jateng')).toBe(false);
+    expect(canManageCommandCenter(ccOnlyPic)).toBe(false);
+
+    const multiRoleReviewerPic = makeUser({
+      roles: [
+        { roleCode: 'REVIEWER', regionId: 'region-jabar', teamId: null },
+        { roleCode: 'EMPLOYEE', regionId: 'region-jabar', teamId: 'team-bandung' },
+      ],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: 'region-jabar',
+          regionCode: 'JABAR_JUARA',
+          allowAreaScope: false,
+          allowBuddyScope: false,
+        },
+      ],
+    });
+    expect(resolveV3LandingRoute(multiRoleReviewerPic)).toBe('/home');
+    expect(canManageCommandCenter(multiRoleReviewerPic)).toBe(false);
+
+    // Management-only stays read-only even if stale ccPermissions appear
+    const mgmt = makeUser({
+      roles: [{ roleCode: 'MANAGEMENT', regionId: null, teamId: null }],
+      ccPermissions: [
+        {
+          accessLevel: 'pic',
+          regionId: null,
+          regionCode: null,
+          allowAreaScope: true,
+          allowBuddyScope: true,
+        },
+      ],
+    });
+    expect(resolveCommandCenterAccessLevel(mgmt)).toBe('viewer');
+    expect(
+      canEditCommandCenterScope(mgmt, { scopeCode: 'JABAR_JUARA', regionId: 'region-jabar' }),
+    ).toBe(false);
+    expect(canEditCommandCenterKpiRegion(mgmt, 'region-jabar')).toBe(false);
+    expect(resolveV3LandingRoute(mgmt)).toBe('/home');
+
+    expect(isProtectedPath('/home')).toBe(true);
+    expect(isProtectedPath('/command-center')).toBe(true);
+    expect(isProtectedPath('/command-center/kpi')).toBe(true);
   });
 });

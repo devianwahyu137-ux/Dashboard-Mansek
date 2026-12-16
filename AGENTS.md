@@ -104,6 +104,20 @@ Before starting Phase 02+:
 4. Preserve all earlier security invariants (RLS, ledger immutability, self-review prevention, server-side RBAC).
 5. End each phase with an updated `docs/PROJECT_STATUS.md` and stop at the phase boundary unless authorized to continue.
 
+---
+
+## 9. AREA 3 V3 Integrated Platform Rules
+
+When working on V3 Sprints (`docs/v3/PROJECT_STATE.md`), follow these additive governance invariants alongside Sections 1–8:
+
+- **Two-Module Integrated Monolith:** Host **Module 1 (Command Center)** and **Module 2 (Gamification)** under one login and one shared `AppShell`. Keep them structurally independent from the legacy standalone `.html` file while preserving all working V2.1 Gamification features and routes.
+- **Permission-Driven Task Navigation:** Determine sidebar, drawer, and mobile navigation strictly from server-verified roles (`EMPLOYEE`, `REVIEWER`, `ADMIN`, `MANAGEMENT`) and operational permissions (`cc_user_permissions` / `PIC` scope). Do NOT require multi-role users to manually switch workspace modes to perform authorized tasks.
+- **Adaptive Entry Point:** Route single-module users directly to their relevant dashboard (`/employee` or `/command-center`), and route multi-module users to the adaptive `/home` overview.
+- **Zero Auto-Coupling Between Command Center & Points:** Operational checklist completions (`cc_program_statuses`) and KPI updates (`cc_kpi_metrics`) MUST NEVER automatically insert `point_ledger` rows, create `submissions`, or grant `reward_awards`.
+- **Legacy KPI Semantic Preservation:** Keep `Pre Eligible Margin` (`sum(actual) / sum(target) * 100%`), `Mass to Pareto` / `Dormant Activation` / `DayTrade` (`unweighted 3-region arithmetic mean`), and `Executive Scorecard` (`checklist execution rate, not business KPI or points`) faithful to legacy semantics unless stakeholders explicitly sign off changes.
+- **Legacy HTML & Asset Hygiene:** Keep `AREA3_COMMAND_CENTER_V1.00.html` out of `public/`, client bundles, seeds, and tracked git files. Never copy internal pipeline figures, named colleague notes, embedded portraits, external `Tesseract.js` CDNs, or untrusted stock/karaoke endpoints (`halosky.dedyn.io`, `proxy.cors.dev`, `api.co.id`, SoundCloud) into the V3 app.
+- **Cross-Device Web Native:** Replace `localStorage`/`IndexedDB`/OneDrive `showDirectoryPicker` sync with Supabase PostgreSQL + RLS; never port legacy desktop pixel-tiling or browser-only sync locks. Ensure full Mobile (`320px+`), iPad (`768px–1024px`), and Desktop (`1280px+`) usability.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

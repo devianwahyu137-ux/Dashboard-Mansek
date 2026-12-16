@@ -202,4 +202,38 @@ describe('database schema, RLS, and seed static invariants', () => {
     expect(v21s3).toContain('point_ledger.region_id');
     expect(v21s3).toContain('reward_awards.region_id');
   });
+
+  it('defines V3 Sprint 02 Command Center tables, RLS, immutability, concurrency, and zero point-ledger coupling', () => {
+    const v3s2 = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/202612170001_v3_command_center.sql'),
+      'utf8',
+    );
+    const ccTables = [
+      'cc_user_permissions',
+      'cc_portfolios',
+      'cc_programs',
+      'cc_program_scopes',
+      'cc_program_status_history',
+      'cc_kpi_definitions',
+      'cc_kpi_targets',
+      'cc_kpi_observations',
+      'cc_kpi_snapshots',
+      'cc_radar_archives',
+      'cc_evidence_references',
+      'user_workspace_preferences',
+    ];
+    for (const table of ccTables) {
+      expect(v3s2).toContain(`CREATE TABLE IF NOT EXISTS public.${table}`);
+      expect(v3s2).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY`);
+    }
+    expect(v3s2).not.toMatch(/GRANT .* ON .* TO anon/);
+    expect(v3s2).toContain('trg_cc_program_status_history_immutable');
+    expect(v3s2).toContain('Management-only accounts must remain read-only');
+    expect(v3s2).toContain('CONFLICT_VERSION');
+    expect(v3s2).not.toContain('INSERT INTO public.point_ledger');
+    expect(v3s2).not.toContain('INSERT INTO public.submissions');
+    expect(v3s2).not.toContain('INSERT INTO public.reward_awards');
+    expect(seedSql).toContain('Mass to Pareto (Demo)');
+    expect(seedSql).toContain('Pre Eligible Margin (Demo)');
+  });
 });

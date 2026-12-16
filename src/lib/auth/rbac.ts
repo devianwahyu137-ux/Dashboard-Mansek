@@ -1,6 +1,26 @@
 export const ROLE_CODES = ['EMPLOYEE', 'REVIEWER', 'ADMIN', 'MANAGEMENT'] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
+export const CC_SCOPE_CODES = [
+  'JABAR_JUARA',
+  'JATENG_DIY',
+  'KALIMANTAN',
+  'BUDDY',
+  'AREA_3',
+] as const;
+export type CcScopeCode = (typeof CC_SCOPE_CODES)[number];
+
+export const CC_ACCESS_LEVELS = ['none', 'viewer', 'pic', 'manager'] as const;
+export type CcAccessLevel = (typeof CC_ACCESS_LEVELS)[number];
+
+export interface CommandCenterPermission {
+  accessLevel: Exclude<CcAccessLevel, 'none'>;
+  regionId: string | null;
+  regionCode: string | null;
+  allowAreaScope: boolean;
+  allowBuddyScope: boolean;
+}
+
 export const ROLE_PRIORITY: readonly RoleCode[] = ['ADMIN', 'MANAGEMENT', 'REVIEWER', 'EMPLOYEE'];
 
 export const ROLE_HOME_ROUTES: Record<RoleCode, string> = {
@@ -35,6 +55,7 @@ export interface AuthorizedUser {
   preferredLocale: 'id-ID' | 'en-US';
   status: 'invited' | 'active' | 'suspended' | 'deactivated';
   roles: ScopedRoleAssignment[];
+  ccPermissions?: CommandCenterPermission[];
 }
 
 export const PROTECTED_ROUTE_ROLES: ReadonlyArray<{
@@ -45,6 +66,9 @@ export const PROTECTED_ROUTE_ROLES: ReadonlyArray<{
   { prefix: '/management', allowed: ['MANAGEMENT'] },
   { prefix: '/reviewer', allowed: ['REVIEWER', 'ADMIN'] },
   { prefix: '/employee', allowed: ['EMPLOYEE'] },
+  { prefix: '/command-center', allowed: ['ADMIN', 'MANAGEMENT', 'REVIEWER'] },
+  { prefix: '/home', allowed: ['ADMIN', 'MANAGEMENT', 'REVIEWER', 'EMPLOYEE'] },
+  { prefix: '/guidebook', allowed: ['ADMIN', 'MANAGEMENT', 'REVIEWER', 'EMPLOYEE'] },
 ];
 
 export function isProtectedPath(pathname: string): boolean {
@@ -86,6 +110,141 @@ export function canAccessRoute(roleCodes: readonly RoleCode[], pathname: string)
   }
 
   return matched.allowed.some((role) => roleCodes.includes(role));
+}
+
+export function isManagementOnlyUser(user: Pick<AuthorizedUser, 'roles'>): boolean {
+  const roleCodes = getUniqueRoleCodes(user);
+  return roleCodes.length === 1 && roleCodes[0] === 'MANAGEMENT';
+}
+
+export function resolveCommandCenterAccessLevel(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): CcAccessLevel {
+  if (user.status !== 'active') return 'none';
+  const roleCodes = getUniqueRoleCodes(user);
+
+  if (roleCodes.includes('ADMIN')) return 'manager';
+  // Management-only accounts must remain strictly read-only even if stale grant rows exist.
+  if (isManagementOnlyUser(user)) return 'viewer';
+
+  const perms = user.ccPermissions ?? [];
+  if (perms.some((p) => p.accessLevel === 'pic')) return 'pic';
+  if (
+    perms.some((p) => p.accessLevel === 'viewer') ||
+    roleCodes.includes('REVIEWER') ||
+    roleCodes.includes('MANAGEMENT')
+  ) {
+    return 'viewer';
+  }
+  return 'none';
+}
+
+export function resolveModuleAccess(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+) {
+  const isActive = user.status === 'active';
+  const hasGamification = isActive && user.roles.length > 0;
+  const commandCenterLevel = resolveCommandCenterAccessLevel(user);
+  const hasCommandCenter = commandCenterLevel !== 'none';
+  return {
+    hasCommandCenter,
+    hasGamification,
+    isMultiModule: hasCommandCenter && hasGamification,
+    commandCenterLevel,
+    isManagementOnly: isActive && isManagementOnlyUser(user),
+  };
+}
+
+export function resolveV3LandingRoute(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): string {
+  const access = resolveModuleAccess(user);
+  if (!access.hasCommandCenter && !access.hasGamification) {
+    return '/unauthorized';
+  }
+  if (access.isMultiModule) {
+    return '/home';
+  }
+  if (access.hasCommandCenter) {
+    return '/command-center';
+  }
+  return resolveDefaultRouteForRoles(getUniqueRoleCodes(user));
+}
+
+export function canViewCommandCenter(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+): boolean {
+  return resolveCommandCenterAccessLevel(user) !== 'none';
+}
+
+export function canManageCommandCenter(user: Pick<AuthorizedUser, 'status' | 'roles'>): boolean {
+  return user.status === 'active' && getUniqueRoleCodes(user).includes('ADMIN');
+}
+
+export function canEditCommandCenterScope(
+  user: Pick<AuthorizedUser, 'id' | 'status' | 'roles' | 'ccPermissions'>,
+  target: {
+    scopeCode: CcScopeCode;
+    regionId: string | null;
+    assignedPicUserId?: string | null;
+  },
+): boolean {
+  const level = resolveCommandCenterAccessLevel(user);
+  if (level === 'manager') return true;
+  if (level !== 'pic' || isManagementOnlyUser(user)) return false;
+
+  const perms = user.ccPermissions ?? [];
+  return perms.some((perm) => {
+    if (perm.accessLevel !== 'pic') return false;
+    if (
+      target.scopeCode === 'JABAR_JUARA' ||
+      target.scopeCode === 'JATENG_DIY' ||
+      target.scopeCode === 'KALIMANTAN'
+    ) {
+      if (!target.regionId) return false;
+      return (
+        perm.regionId === null ||
+        perm.regionId === target.regionId ||
+        target.assignedPicUserId === user.id
+      );
+    }
+    if (target.scopeCode === 'AREA_3') return perm.allowAreaScope;
+    if (target.scopeCode === 'BUDDY') return perm.allowBuddyScope;
+    return false;
+  });
+}
+
+export function canEditCommandCenterKpiRegion(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+  regionId: string,
+): boolean {
+  const level = resolveCommandCenterAccessLevel(user);
+  if (level === 'manager') return true;
+  if (level !== 'pic' || isManagementOnlyUser(user)) return false;
+  return (user.ccPermissions ?? []).some(
+    (perm) => perm.accessLevel === 'pic' && (perm.regionId === null || perm.regionId === regionId),
+  );
+}
+
+export function canAccessUserRoute(
+  user: Pick<AuthorizedUser, 'status' | 'roles' | 'ccPermissions'>,
+  pathname: string,
+): boolean {
+  if (user.status !== 'active') return false;
+  const roleCodes = getUniqueRoleCodes(user);
+  const access = resolveModuleAccess(user);
+  if (!access.hasCommandCenter && !access.hasGamification) return false;
+
+  if (pathname === '/command-center' || pathname.startsWith('/command-center/')) {
+    return access.hasCommandCenter;
+  }
+  if (pathname === '/home') {
+    return access.isMultiModule;
+  }
+  if (pathname === '/guidebook' || pathname === '/dashboard' || pathname === '/profile') {
+    return true;
+  }
+  return canAccessRoute(roleCodes, pathname);
 }
 
 /** Prevents open-redirect vulnerabilities by accepting only relative internal paths. */

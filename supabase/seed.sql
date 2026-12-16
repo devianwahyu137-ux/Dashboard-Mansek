@@ -670,4 +670,516 @@ INSERT INTO public.audit_logs (
   )
 ON CONFLICT (id) DO NOTHING;
 
+-- ----------------------------------------------------------------------------
+-- 9. AREA 3 V3 Command Center Synthetic Seed Data (STRICTLY SYNTHETIC)
+--    Zero real operational pipeline numbers, customer issues, or staff PII.
+-- ----------------------------------------------------------------------------
+INSERT INTO public.cc_user_permissions (
+  id, user_id, access_level, region_id, allow_area_scope, allow_buddy_scope, is_active, assigned_by
+) VALUES (
+  'a1000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000003', -- Dimas (REVIEWER + EMPLOYEE + PIC Jabar Juara)
+  'pic',
+  '10000000-0000-4000-8000-000000000001', -- Jabar Juara only
+  false,
+  false,
+  true,
+  '40000000-0000-4000-8000-000000000001'
+)
+ON CONFLICT ON CONSTRAINT uq_cc_user_permissions_scope DO NOTHING;
+
+INSERT INTO public.cc_portfolios (id, code, name, description, display_order, is_active) VALUES
+  ('a2000000-0000-4000-8000-000000000001', 'hnw', 'HNW / Mandatory HO', 'Program wajib kantor pusat dan pengelolaan segmen prioritas (Demo).', 1, true),
+  ('a2000000-0000-4000-8000-000000000002', 'trader', 'Trader Community', 'Inisiatif komunitas trader dan aktivasi transaksi regional (Demo).', 2, true),
+  ('a2000000-0000-4000-8000-000000000003', 'aspirasi', 'Aspirasi Wilayah', 'Kebutuhan dan eskalasi operasional dari kantor cabang wilayah (Demo).', 3, true),
+  ('a2000000-0000-4000-8000-000000000004', 'strategic', 'Strategic Issues', 'Agenda strategis lintas wilayah Area 3 (Demo).', 4, true),
+  ('a2000000-0000-4000-8000-000000000005', 'eskalasi', 'Form Eskalasi', 'Pelacakan tindak lanjut tiket eskalasi regional (Demo).', 5, true),
+  ('a2000000-0000-4000-8000-000000000006', 'pipeline', 'Potensi FU Pipeline/Akuisisi', 'Monitoring tindak lanjut pipeline akuisisi regional (Demo).', 6, true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.cc_programs (
+  id, portfolio_id, import_key, title, original_title, deadline_label, deadline_date,
+  rhythm_label, schedule_repeat, schedule_time_wib, schedule_reminder, schedule_until,
+  routine_key, notes, next_action, pic_name, target_summary, priority_rank,
+  is_kpi_protected, archived_at, archived_by, created_by, updated_by
+) VALUES
+  (
+    'a3000000-0000-4000-8000-000000000001',
+    'a2000000-0000-4000-8000-000000000001',
+    'demo-mass-to-pareto',
+    'Mass to Pareto (Demo)',
+    'Mass to Pareto',
+    'H-1 hingga 13.30 WIB',
+    '2026-12-18',
+    'Mingguan · COT 13.30 WIB',
+    'weekly',
+    '13:30',
+    '1',
+    NULL,
+    'mass-cot-1330',
+    'Program sintetis untuk validasi migrasi akun fokus regional.',
+    'Verifikasi kelengkapan daftar aktivasi regional.',
+    'Tim Regional Demo',
+    '100% cakupan data valid',
+    0,
+    true,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000002',
+    'a2000000-0000-4000-8000-000000000001',
+    'demo-pre-eligible-margin',
+    'Pre Eligible Margin (Demo)',
+    'Pre Eligible Margin',
+    'Setiap akhir pekan',
+    '2026-12-22',
+    'Bulanan',
+    'monthly',
+    '16:00',
+    '3',
+    NULL,
+    NULL,
+    'Pemantauan akun margin aktif per wilayah (angka sintetis demo).',
+    'Review pemenuhan target bulanan per cabang.',
+    'Koordinator Margin Demo',
+    'Target default 5 per wilayah',
+    1,
+    true,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000003',
+    'a2000000-0000-4000-8000-000000000001',
+    'demo-weekly-review',
+    'Area 3 Weekly Review (Demo)',
+    'Area 3 Weekly Review',
+    'Setiap Selasa',
+    '2026-12-15',
+    'Setiap Selasa 09.00 WIB',
+    'weekly',
+    '09:00',
+    '0',
+    NULL,
+    'area3-weekly-review',
+    'Sinkronisasi mingguan program prioritas seluruh wilayah Area 3.',
+    'Konfirmasi tindak lanjut mingguan di Radar.',
+    'Area 3 Lead Demo',
+    '100% agenda review tercatat',
+    2,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000004',
+    'a2000000-0000-4000-8000-000000000002',
+    'demo-dormant-activation',
+    'Dormant Activation (Demo)',
+    'Dormant Activation',
+    'Selasa/Rabu sore',
+    '2026-12-16',
+    'Rutin mingguan',
+    'weekly',
+    '15:00',
+    '1',
+    NULL,
+    'dormant-tue',
+    'Kampanye reaktivasi akun tidak aktif (angka fiktif demonstrasi).',
+    'Validasi status follow-up per wilayah.',
+    'Tim Komunitas Demo',
+    'Kenaikan rasio reaktivasi',
+    3,
+    true,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000005',
+    'a2000000-0000-4000-8000-000000000002',
+    'demo-daytrade',
+    'DayTrade (Demo)',
+    'DayTrade',
+    '2026-12-23',
+    '2026-12-23',
+    'Evaluasi mingguan',
+    'none',
+    NULL,
+    'off',
+    NULL,
+    NULL,
+    'Pemantauan utilisasi fitur DayTrade per wilayah (angka sintetis demo).',
+    'Monitor pencapaian tiap wilayah.',
+    'Tim Trader Demo',
+    'Konsistensi partisipasi',
+    4,
+    true,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000006',
+    'a2000000-0000-4000-8000-000000000003',
+    'demo-aspirasi-clinic',
+    'Klinik Edukasi Regional (Demo)',
+    'Klinik Edukasi Regional',
+    '2026-12-29',
+    '2026-12-29',
+    'Sekali jalan',
+    'none',
+    NULL,
+    '3',
+    NULL,
+    NULL,
+    'Usulan dukungan materi edukasi cabang wilayah.',
+    'Konfirmasi jadwal fasilitator.',
+    'PIC Jabar Demo',
+    '3 sesi edukasi cabang',
+    5,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000007',
+    'a2000000-0000-4000-8000-000000000004',
+    'demo-strategic-alignment',
+    'Sinkronisasi Layanan Wilayah (Demo)',
+    'Sinkronisasi Layanan Wilayah',
+    'Belum tercantum',
+    NULL,
+    '',
+    'none',
+    NULL,
+    'off',
+    NULL,
+    NULL,
+    'Inisiatif peningkatan kualitas respons layanan lintas cabang.',
+    'Review kebutuhan koordinasi triwulan.',
+    'Management Observer Demo',
+    'SLA cabang seragam',
+    6,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000008',
+    'a2000000-0000-4000-8000-000000000005',
+    'demo-eskalasi-onboarding',
+    'Eskalasi Verifikasi Dokumen (Demo)',
+    'Eskalasi Verifikasi Dokumen',
+    '2026-12-19',
+    '2026-12-19',
+    '',
+    'none',
+    NULL,
+    '1',
+    NULL,
+    NULL,
+    'Simulasi tindak lanjut form eskalasi operasional cabang.',
+    'Lengkapi ringkasan verifikasi.',
+    'PIC Jabar Demo',
+    'Penyelesaian H+2',
+    7,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000009',
+    'a2000000-0000-4000-8000-000000000006',
+    'demo-pipeline-institutional',
+    'Follow-Up Pipeline Komunitas (Demo)',
+    'Follow-Up Pipeline Komunitas',
+    '2026-12-30',
+    '2026-12-30',
+    '',
+    'none',
+    NULL,
+    'off',
+    NULL,
+    NULL,
+    'Pelacakan tindak lanjut prospek kegiatan komunitas (data fiktif).',
+    'Jadwalkan sesi perkenalan.',
+    'Tim Akuisisi Demo',
+    'Konfirmasi jadwal Q1',
+    8,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000010',
+    'a2000000-0000-4000-8000-000000000001',
+    'demo-profiling-survey',
+    'Profiling & Survei Layanan (Demo)',
+    'Profiling & Survei Layanan',
+    'Setiap Kamis',
+    '2026-12-17',
+    'Kamis sore WIB',
+    'weekly',
+    '16:30',
+    '1',
+    NULL,
+    'profiling-thu',
+    'Simulasi pengumpulan survei kualitas layanan.',
+    'Rekap respon peserta minggu berjalan.',
+    'Tim Layanan Demo',
+    'Partisipasi aktif 3 wilayah',
+    9,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000011',
+    'a2000000-0000-4000-8000-000000000002',
+    'demo-historis-seminar',
+    'Workshop Edukasi Q3 (Historis Demo)',
+    'Workshop Edukasi Q3',
+    '2026-11-20',
+    '2026-11-20',
+    '',
+    'none',
+    NULL,
+    'off',
+    NULL,
+    NULL,
+    'Kegiatan historis yang telah selesai di periode sebelumnya.',
+    'Arsipkan apabila sudah tuntas.',
+    'Tim Event Demo',
+    'Selesai 100%',
+    10,
+    false,
+    NULL, NULL,
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  ),
+  (
+    'a3000000-0000-4000-8000-000000000012',
+    'a2000000-0000-4000-8000-000000000003',
+    'demo-archived-item',
+    'Agenda Uji Terarsip (Demo)',
+    'Agenda Uji Terarsip',
+    '2026-11-12',
+    '2026-11-12',
+    '',
+    'none',
+    NULL,
+    'off',
+    NULL,
+    NULL,
+    'Contoh program yang diarsipkan untuk menguji fitur Arsip & Pemulihan.',
+    'Tidak aktif di Matrix utama.',
+    'Admin Demo',
+    'Demo arsip',
+    11,
+    false,
+    '2026-12-01T08:00:00Z',
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- 5 scopes per seeded program
+INSERT INTO public.cc_program_scopes (
+  program_id, scope_code, region_id, status, status_note, evidence_ref, updated_by
+) VALUES
+  -- Mass to Pareto (Demo): Jabar approved, JT-DIY pending (updated by Dimas? no, Admin), Kal open, Buddy na, Area na
+  ('a3000000-0000-4000-8000-000000000001', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'approved', 'Verifikasi demo selesai.', 'REF-CC-DEMO-01', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000001', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'revision', 'Perlu pemutakhiran daftar cabang.', 'REF-CC-DEMO-02', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000001', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'open', 'Menunggu konfirmasi mingguan.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000001', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000001', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Pre Eligible Margin (Demo): Jabar pending by Dimas (for anti-self-approval testing), JT-DIY open, Kal approved
+  ('a3000000-0000-4000-8000-000000000002', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'pending', 'Menunggu pengecekan akhir.', 'REF-CC-DEMO-03', '40000000-0000-4000-8000-000000000003'),
+  ('a3000000-0000-4000-8000-000000000002', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'open', 'Dalam proses follow-up.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000002', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'approved', 'Target tercapai.', 'REF-CC-DEMO-04', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000002', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000002', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Area 3 Weekly Review (Demo): AREA_3 open, BUDDY open
+  ('a3000000-0000-4000-8000-000000000003', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000003', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000003', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000003', 'BUDDY',       NULL, 'open', 'Koordinasi buddy mingguan.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000003', 'AREA_3',      NULL, 'open', 'Agenda rutin Selasa.', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Dormant Activation (Demo)
+  ('a3000000-0000-4000-8000-000000000004', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'approved', 'Reaktivasi selesai.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000004', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'open', 'Validasi daftar akun.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000004', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'approved', 'Selesai diverifikasi.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000004', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000004', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- DayTrade (Demo)
+  ('a3000000-0000-4000-8000-000000000005', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'approved', 'Update minggu ini.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000005', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'approved', 'Update minggu ini.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000005', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'open', 'Belum konfirmasi.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000005', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000005', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Klinik Edukasi Regional (Demo)
+  ('a3000000-0000-4000-8000-000000000006', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'open', 'Draft agenda cabang.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000006', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000006', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000006', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000006', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Sinkronisasi Layanan Wilayah (Demo)
+  ('a3000000-0000-4000-8000-000000000007', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000007', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000007', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000007', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000007', 'AREA_3',      NULL, 'open', 'Evaluasi SLA.', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Eskalasi Verifikasi Dokumen (Demo)
+  ('a3000000-0000-4000-8000-000000000008', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'open', 'Menunggu verifikasi berkas.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000008', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000008', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000008', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000008', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Follow-Up Pipeline Komunitas (Demo)
+  ('a3000000-0000-4000-8000-000000000009', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000009', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'open', 'Konfirmasi jadwal komunitas.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000009', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000009', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000009', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Profiling & Survei Layanan (Demo)
+  ('a3000000-0000-4000-8000-000000000010', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'approved', 'Tercatat.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000010', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'approved', 'Tercatat.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000010', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'open', 'Menunggu rekap.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000010', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000010', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Workshop Edukasi Q3 (Historis Demo): legacy status
+  ('a3000000-0000-4000-8000-000000000011', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'legacy', 'Historis selesai.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000011', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'legacy', 'Historis selesai.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000011', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'legacy', 'Historis selesai.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000011', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000011', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+
+  -- Agenda Uji Terarsip (Demo)
+  ('a3000000-0000-4000-8000-000000000012', 'JABAR_JUARA', '10000000-0000-4000-8000-000000000001', 'approved', 'Diarsipkan setelah selesai.', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000012', 'JATENG_DIY',  '10000000-0000-4000-8000-000000000002', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000012', 'KALIMANTAN',  '10000000-0000-4000-8000-000000000003', 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000012', 'BUDDY',       NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001'),
+  ('a3000000-0000-4000-8000-000000000012', 'AREA_3',      NULL, 'na', '', '', '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (program_id, scope_code) DO NOTHING;
+
+-- KPI Definitions (4 preserved legacy operational KPIs)
+INSERT INTO public.cc_kpi_definitions (
+  id, code, name, program_id, unit, area_aggregation, default_target, display_order, is_active
+) VALUES
+  ('a4000000-0000-4000-8000-000000000001', 'pre_eligible_margin', 'Pre Eligible Margin', 'a3000000-0000-4000-8000-000000000002', 'count', 'target_ratio', 5, 1, true),
+  ('a4000000-0000-4000-8000-000000000002', 'mass_to_pareto', 'Mass to Pareto', 'a3000000-0000-4000-8000-000000000001', 'percent', 'unweighted_mean', NULL, 2, true),
+  ('a4000000-0000-4000-8000-000000000003', 'dormant_activation', 'Dormant Activation', 'a3000000-0000-4000-8000-000000000004', 'percent', 'unweighted_mean', NULL, 3, true),
+  ('a4000000-0000-4000-8000-000000000004', 'daytrade', 'DayTrade', 'a3000000-0000-4000-8000-000000000005', 'percent', 'unweighted_mean', NULL, 4, true)
+ON CONFLICT (id) DO NOTHING;
+
+-- Default monthly target = 5 per region for Pre Eligible Margin
+INSERT INTO public.cc_kpi_targets (kpi_id, region_id, target_value, updated_by) VALUES
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 5, '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 5, '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', 5, '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (kpi_id, region_id) DO NOTHING;
+
+-- Synthetic regional KPI observations (clearly synthetic figures, distinct from real internal figures)
+INSERT INTO public.cc_kpi_observations (
+  kpi_id, region_id, actual_value, source_kind, source_note, updated_by
+) VALUES
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 7, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 4, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', 6, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+
+  ('a4000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 90.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 75.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000003', 85.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+
+  ('a4000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 35.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', 20.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000003', 45.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+
+  ('a4000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', 62.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000002', 78.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001'),
+  ('a4000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000003', 70.0, 'seed', 'Nilai sintetis demonstrasi V3', '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (kpi_id, region_id) DO NOTHING;
+
+-- Initial Monthly KPI Snapshot (2026-12 synthetic baseline)
+INSERT INTO public.cc_kpi_snapshots (
+  id, period_month, capture_mode, note, snapshot_payload, captured_by, captured_at
+) VALUES (
+  'a5000000-0000-4000-8000-000000000001',
+  '2026-12',
+  'manual',
+  'Snapshot awal sintetis Command Center V3.',
+  '[
+    {"code":"pre_eligible_margin","name":"Pre Eligible Margin","unit":"count","areaAggregation":"target_ratio","areaPercent":113.33},
+    {"code":"mass_to_pareto","name":"Mass to Pareto","unit":"percent","areaAggregation":"unweighted_mean","areaPercent":83.33},
+    {"code":"dormant_activation","name":"Dormant Activation","unit":"percent","areaAggregation":"unweighted_mean","areaPercent":33.33},
+    {"code":"daytrade","name":"DayTrade","unit":"percent","areaAggregation":"unweighted_mean","areaPercent":70.00}
+  ]'::jsonb,
+  '40000000-0000-4000-8000-000000000001',
+  '2026-12-16T05:00:00Z'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Initial Radar Archive, Evidence Reference & Workspace Preset (synthetic)
+INSERT INTO public.cc_radar_archives (
+  id, archive_key, program_id, item_title, agenda_date, archive_kind, reason, archived_by, archived_at
+) VALUES (
+  'a6000000-0000-4000-8000-000000000001',
+  'event|2026-11-20|Workshop Edukasi Q3 (Historis Demo)',
+  'a3000000-0000-4000-8000-000000000011',
+  'Workshop Edukasi Q3 (Historis Demo)',
+  '2026-11-20',
+  'event',
+  'historis_done',
+  '40000000-0000-4000-8000-000000000001',
+  '2026-12-01T08:00:00Z'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.cc_evidence_references (
+  id, program_id, scope_code, evidence_kind, reference_label, reference_note, source_type, created_by
+) VALUES (
+  'a7000000-0000-4000-8000-000000000001',
+  'a3000000-0000-4000-8000-000000000001',
+  'JABAR_JUARA',
+  'status_evidence',
+  'REF-CC-DEMO-01',
+  'Referensi sintetis verifikasi checklist cabang Jabar.',
+  'manual_text',
+  '40000000-0000-4000-8000-000000000001'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.user_workspace_preferences (
+  id, user_id, preset_type, name, config, is_default
+) VALUES (
+  'a8000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000001',
+  'matrix_filter',
+  'Weekly Review Fokus',
+  '{"portfolio":"hnw","statusFilter":"open"}'::jsonb,
+  true
+)
+ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

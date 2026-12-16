@@ -5,7 +5,15 @@ import { proxy } from '@/proxy';
 
 describe('Next.js 16 proxy route protection', () => {
   it('redirects unauthenticated requests to protected routes toward /login with safe next param', async () => {
-    for (const path of ['/employee', '/reviewer', '/admin', '/management', '/dashboard']) {
+    for (const path of [
+      '/employee',
+      '/reviewer',
+      '/admin',
+      '/management',
+      '/dashboard',
+      '/home',
+      '/command-center',
+    ]) {
       const request = new NextRequest(`http://localhost:3000${path}`);
       const response = await proxy(request);
 

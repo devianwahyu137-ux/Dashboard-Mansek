@@ -3,11 +3,11 @@ import { cache } from 'react';
 
 import {
   type AuthorizedUser,
+  type CommandCenterPermission,
   type RoleCode,
   ROLE_CODES,
   type ScopedRoleAssignment,
-  canAccessRoute,
-  getUniqueRoleCodes,
+  canAccessUserRoute,
 } from '@/lib/auth/rbac';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -28,6 +28,14 @@ interface RawUserRoleRow {
   region_id: string | null;
   team_id: string | null;
   roles: { code: string } | Array<{ code: string }> | null;
+}
+
+interface RawCcPermissionRow {
+  access_level: string;
+  region_id: string | null;
+  allow_area_scope: boolean;
+  allow_buddy_scope: boolean;
+  regions: { code: string } | Array<{ code: string }> | null;
 }
 
 function isRoleCode(value: string): value is RoleCode {
@@ -70,12 +78,21 @@ export const getSessionUser = cache(
         return null;
       }
 
-      const { data: userRolesData, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('region_id, team_id, roles(code)')
-        .eq('user_id', authUser.id)
-        .eq('is_active', true)
-        .returns<RawUserRoleRow[]>();
+      const [{ data: userRolesData, error: rolesError }, { data: ccPermData, error: ccPermError }] =
+        await Promise.all([
+          supabase
+            .from('user_roles')
+            .select('region_id, team_id, roles(code)')
+            .eq('user_id', authUser.id)
+            .eq('is_active', true)
+            .returns<RawUserRoleRow[]>(),
+          supabase
+            .from('cc_user_permissions')
+            .select('access_level, region_id, allow_area_scope, allow_buddy_scope, regions(code)')
+            .eq('user_id', authUser.id)
+            .eq('is_active', true)
+            .returns<RawCcPermissionRow[]>(),
+        ]);
 
       if (rolesError || !userRolesData) {
         return null;
@@ -93,7 +110,26 @@ export const getSessionUser = cache(
         }
       }
 
-      if (roles.length === 0) {
+      const ccPermissions: CommandCenterPermission[] = [];
+      if (!ccPermError && ccPermData) {
+        for (const row of ccPermData) {
+          if (
+            row.access_level === 'viewer' ||
+            row.access_level === 'pic' ||
+            row.access_level === 'manager'
+          ) {
+            ccPermissions.push({
+              accessLevel: row.access_level,
+              regionId: row.region_id,
+              regionCode: extractRelationField(row.regions, 'code'),
+              allowAreaScope: Boolean(row.allow_area_scope),
+              allowBuddyScope: Boolean(row.allow_buddy_scope),
+            });
+          }
+        }
+      }
+
+      if (roles.length === 0 && ccPermissions.length === 0) {
         return null;
       }
 
@@ -109,6 +145,7 @@ export const getSessionUser = cache(
         preferredLocale: profileData.preferred_locale === 'en-US' ? 'en-US' : 'id-ID',
         status: profileData.status,
         roles,
+        ccPermissions,
       };
     } catch {
       // Fail closed if Supabase is unconfigured or unreachable during session validation.
@@ -127,8 +164,7 @@ export async function requireSessionUser(): Promise<AuthorizedUser> {
 
 export async function requireWorkspaceAccess(pathname: string): Promise<AuthorizedUser> {
   const user = await requireSessionUser();
-  const roleCodes = getUniqueRoleCodes(user);
-  if (!canAccessRoute(roleCodes, pathname)) {
+  if (!canAccessUserRoute(user, pathname)) {
     redirect('/unauthorized');
   }
   return user;

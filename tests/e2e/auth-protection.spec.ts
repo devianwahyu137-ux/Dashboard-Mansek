@@ -31,8 +31,14 @@ test.describe('Phase 01-05 authentication, route protection, and responsive smok
     const csvResponse = await request.get('/api/reports/submissions');
     expect(csvResponse.status()).toBe(401);
 
+    const ccExportResponse = await request.get('/api/command-center/kpi-export');
+    expect(ccExportResponse.status()).toBe(401);
+
     for (const protectedPath of [
       '/',
+      '/home',
+      '/command-center',
+      '/command-center/kpi',
       '/employee',
       '/employee/submissions/new',
       '/employee/leaderboard',

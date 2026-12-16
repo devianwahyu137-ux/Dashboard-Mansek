@@ -1,0 +1,347 @@
+# PROJECT_STATE.md — AREA 3 V3 Architecture, Audit & Blueprint
+
+**Release Track:** AREA 3 V3 — Sprint 02 (Backend, Database & System Integration)  
+**Status:** `SPRINT 02 COMPLETE LOCALLY — READY FOR SPRINT 03 UI INTEGRATION`  
+**Last Updated:** 2026-12-16 (Asia/Jakarta)  
+**Baseline Codebase:** `Dashboard Mansek` (`AREA 3 — Performance & Rewards Hub` V2.1 -> V3 Sprint 02, Next.js `16.5.1` + Supabase PostgreSQL 17)  
+**Legacy Reference Audited:** `AREA3_COMMAND_CENTER_V1.00.html` (`1,749` lines, ~`5.6 MB` standalone file; local untracked reference only — never bundled or published)
+
+---
+
+## 1. Executive Summary & V3 Product Vision
+
+AREA 3 V3 evolves the verified V2.1 **Performance & Rewards Hub** into **one integrated, easy-to-use AREA 3 platform** for desktop, iPad, and mobile browsers under a single login and shared `AppShell`.
+
+The platform unifies **two strictly decoupled business modules**:
+
+1. **Module 1 — Command Center (`Operational Monitoring`):** Modernizes every active operational capability from `AREA3_COMMAND_CENTER_V1.00.html` (Mission Control Matrix, 4-KPI Performance Monitor, Priority Alerts, Deadline Radar, KPI Editing & Monthly Snapshots, Executive Scorecard, Archives/History, Templates, and clean Guidebook) on top of authenticated PostgreSQL + RLS instead of fragile single-browser `localStorage`, `IndexedDB`, and OneDrive File System Access JSON files.
+2. **Module 2 — Gamification (`Achievements, Points & Rewards`):** Preserves all working V2.1 Employee, Reviewer, Admin, and Management workflows (`campaigns`, `categories`, `activities`, `point_rules`, `submissions`, `submission_reviews`, immutable `point_ledger`, `leaderboard_snapshots`, `rewards`, `reward_awards`, and reporting/CSV export).
+
+**Core V3 Simplification Principles:**
+
+- **One Login, Shared Shell:** Users authenticate once through invitation-only Supabase Auth (`/login`) and navigate inside one responsive `AppShell` (`max-w-[1600px]`, mobile bottom bar `<= 5` tabs, tablet icon rail + drawer, desktop collapsible sidebar).
+- **Task-Based Navigation by Authorized Permissions:** Navigation is generated directly from a user's authorized module capabilities and RBAC roles—eliminating the mandatory V2.1 `Participant Hub` ↔ `Control Center` mode switch for multi-role accounts.
+- **Adaptive Entry Point:**
+  - **Single-module users** enter their module dashboard directly (`/employee` for pure Gamification employees; `/command-center` for Command Center-only PIC/viewers).
+  - **Multi-module users** land on a unified adaptive `/home` page displaying both operational summary and personal/governance tasks in plain Indonesian.
+- **Strict Operational-to-Points Firewall:** Operational progress (`Approved`/`Historis Done`) and KPI actuals in **Command Center** MUST NEVER automatically mint `point_ledger` entries, create `submissions`, or issue `reward_awards`. Gamification points remain exclusively tied to verified employee submissions and audited ledger RPCs.
+
+---
+
+## 2. Existing Repository Audit (V2.1 Baseline Preserved)
+
+Inspection of the existing codebase confirms a solid production-structured foundation that V3 extends incrementally without rewriting:
+
+- **Framework & Security Headers:** Next.js `16.5.1` App Router (`output: 'standalone'`), React `19.3.1`, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), Tailwind CSS `v4`, Radix UI primitives, `recharts`, `zod`. `next.config.ts` enforces strict `CSP` (`script-src 'self' 'unsafe-inline'`, `frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **Auth & RBAC (`src/proxy.ts`, `src/features/auth/server.ts`, `src/lib/auth/rbac.ts`):**
+  - `src/proxy.ts` (`proxy` export) refreshes SSR Supabase sessions and redirects unauthenticated requests to `/login`.
+  - Server Components, Server Actions, and Route Handlers re-verify `supabase.auth.getUser()`, active `profiles.status = 'active'`, and active `user_roles` rows (`EMPLOYEE`, `REVIEWER`, `ADMIN`, `MANAGEMENT`).
+  - Existing multi-role landing (`resolveDefaultRouteForRoles`) and `AppShell` (`src/lib/navigation/config.ts`) currently force dual-role users (e.g. `EMPLOYEE + REVIEWER`) to switch between `Participant Hub` and `Control Center` silos. V3 replaces that mandatory silo switch with unified task navigation.
+- **Database Schema (`supabase/migrations/202612140001`–`202612160002`, `supabase/seed.sql`):**
+  - `19` normalized PostgreSQL 17 tables + `v_user_point_balances`, full RLS policies, non-recursive `SECURITY DEFINER` helpers, self-review blocks, immutable `point_ledger` & `audit_logs`, atomic RPCs (`process_submission_review`, `admin_adjust_point_ledger`, `finalize_campaign`, `get_campaign_leaderboard`, `create_activity_with_rule`, `create_point_rule_version`).
+  - `regions` holds the 3 canonical operational regions (`JABAR_JUARA`, `JATENG_DIY`, `KALIMANTAN`).
+  - `categories` holds `Trading Saham`, `General Event`, `Rating Racing`, and non-submittable `Master Leaderboard`.
+- **Existing Verified Quality Gates (from V2.1 Sprint 03):**
+  - `npm run format:check`, `npm run typecheck`, `npx eslint . --max-warnings=0`, `npm run test` (`10` files / `55` tests), `npm run build` (`30` routes), Playwright E2E smoke + live PG 17 SQL verification scripts passed locally (`docs/PROJECT_STATUS.md`).
+  - **Carried Cloud Blocker:** Supabase Cloud project `sojwqfzzxcazgsqokkss` and `dashboard-mansek.vercel.app` still require owner `sb_secret_*` rotation, disabling public signup in Cloud Auth, and pushing V2.1 migrations/build before cloud release.
+
+---
+
+## 3. Legacy HTML & JavaScript Audit (`AREA3_COMMAND_CENTER_V1.00.html`)
+
+Source inspection of `AREA3_COMMAND_CENTER_V1.00.html` (`1,749` lines, ~`5.6 MB`) identified **13 active functional areas**, **3 hidden/superseded legacy areas**, exact KPI math, local storage keys, external dependencies, and severe security/compatibility blockers.
+
+### 3.1 Active Legacy Domain Structure & Exact KPI Formulas
+
+1. **Seeded Data Model (`seed`):** `50` operational items across `6` categories (`hnw`: `12` initial + `Area 3 Weekly Review` = `13`, `trader`: `12`, `aspirasi`: `19`, `strategic`: `6`, `eskalasi`: `0`, `pipeline`: `0`).
+2. **Matrix Scopes & Status Semantics:**
+   - `5` checklist scopes rendered in column order `[0, 1, 2, 4, 3]`: `Jabar Juara` (`0`), `Jateng DIY` (`1`), `Kalimantan` (`2`), `Buddy` (`4`), `Area 3` (`3`).
+   - `6` status states (`apLabels`): `na` (`—` N/A), `open` (`•` Open), `pending` (`◷` Menunggu), `revision` (`↺` Revisi), `approved` (`✓` Disetujui), `legacy` (`✓*` Historis Done).
+   - Binary completion mapping: `approved` and `legacy` count as `1` (done); `open`, `pending`, `revision` count as `0` (outstanding); `na` is excluded (`null`).
+   - Row progress %: `Math.round(doneCount / applicableCount * 100)`.
+3. **Preserved KPI Formulas (Performance Monitor `#win-margin` / `baselinePerformance`):**
+   - **Pre Eligible Margin (count vs monthly target):** Default monthly target `5` per region (`15` Area 3 total), editable per region (`1..999999`). Regional `% = actual / target * 100`. **Area 3 total = `sum(actual) / sum(target) * 100%`**.
+   - **Mass to Pareto (`%`), Dormant Activation (`%`), DayTrade (`%`):** Regional values are percentages (`0..100+`). **Area 3 aggregate = `areaAverage(vs)` = unweighted arithmetic mean of the 3 regions `(Jabar + JatengDIY + Kalimantan) / 3`** (explicitly documented in legacy source as an unweighted regional mean, not a weighted HO ratio).
+   - **Regional Ranking Badges:** Dense-style comparison rank per KPI: `1 + count(otherRegionPct > regionPct)` (shown for the 3 geographic regions, omitted on the `AREA 3` summary card).
+4. **Executive Scorecard (`#scorecardPopup`):**
+   - `TRACKED ITEMS` = active non-archived programs matching current scope.
+   - `CHECKED` = count of `1` cells out of total applicable cells (`0` or `1`).
+   - `OUTSTANDING` = count of `0` cells + count of programs with `>= 1` open cell.
+   - `EXECUTION RATE` = `done / applicable * 100%` (explicitly labeled _"Checklist, bukan KPI bisnis"_).
+   - `NEXT REVIEW · SNAPSHOT` = quick focus shortcut (`01 DES`, weekly review filter).
+5. **Deadline Radar (`#win-radar`):**
+   - Month (`1M`) / Week (`1W`) calendar in `Asia/Jakarta` (`WIB`), built-in Indonesian National Holidays & Cuti Bersama (`SKB 3 Menteri 2026–2027`), recurring rules (`daily`/`weekly`/`monthly` + `time` WIB + `H-n` reminder + `until`), fixed routine patterns (`Dormant Activation` Tue/Wed, `Profiling HNW + Survey` Thu, `Mass to Pareto` COT `13:30`), historical 2026 date events, source program lookup (`radarSourceModal`), and independent agenda archive (`baselineRadarArchive`, auto-archiving events whose source items are all `Historis Done`).
+
+### 3.2 Storage Mechanisms & External Dependencies Discovered
+
+- **`localStorage` Keys:** `area3ExecutiveBI-v2` (programs/statuses/KPI metadata), `area3.kpi.baseline.history.v1` (monthly KPI snapshots), `area3.radar.nextActions.archive.v1` (agenda archives), `area3ExecutiveBI-personalLayouts-v23` (profiles/tiling layouts/themes), `area3ExecutiveBI-namedPriorityWorkspaces-v1`, `area3-layout-templates-v1:*`, `area3-theme-archive-v1`, `area3-watermark-intensity-v1:*`, `area3.v237.shared.outbox.*`, `area3.v237.name`, plus hidden Trading/Karaoke keys.
+- **`IndexedDB` Stores:** `area3-ho-picture-archive-v1` (pasted HO screenshots up to 15 MB) and `area3-approval-evidence-v1` (status approval screenshots up to 12 MB).
+- **File System Access API (`area3CollaborativeV237`):** `window.showDirectoryPicker` targeting `AREA3_V237_SHARED` folder (`AREA3_V237_MASTER.json` + append-only `a3master-edit-<uuid>.json` delta files).
+- **External Network / CDN Dependencies:**
+  - `https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js` (dynamic runtime script injection for HO screenshot OCR).
+  - `https://halosky.dedyn.io/ajarika/daily-recommendation.html` (external un-sandboxed `<iframe>` + `postMessage` bridge in hidden `#win-recommendation`).
+  - `https://proxy.cors.dev/` -> `https://query1.finance.yahoo.com/v8/finance/chart/` (public CORS proxy in hidden Native Chart).
+  - `https://api.co.id/` / `https://use.api.co.id/idx/v2/` (IDX index constituents with user-entered API key).
+  - `https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js` (TradingView embed).
+  - `https://w.soundcloud.com/player/api.js` & `https://api.soundcloud.com/tracks` (Karaoke player/search).
+
+### 3.3 Hidden / Superseded Legacy Features Discovered
+
+1. **Standalone KPI Tiles (`#win-mass`, `#win-dormant`, `#win-daytrade`):** Explicitly hidden on startup (`L626, L670`) and stripped from taskbar (`L698, L700`) because `#win-margin` (`Performance Monitor`) superseded them with one combined 4-KPI card grid.
+2. **Trading Desk (`#win-recommendation`):** Hidden on startup (`hidden` attr + `L626, L670`) — external recommendation iframe + crop modal (`#recCropModal`), WhatsApp Summary notes (`#summaryDialog`), Screener & Personal Watchlist (`#watchAddModal`, Donchian Channel `#dcDialog`), TradingView / Native Chart (`#tvIndexEditor`, `#tvStudiesDialog`), and client-side PIN-gated custom chart indicators (`tvStudiesDialog`).
+3. **Orphaned Mobile Hooks (`.a3-mobile`, `#mobileNav`, `#mobileHeadTools`):** Referenced in CSS and Karaoke/Taskbar JS, yet never activated or rendered in DOM (`#mobileNav` does not exist in HTML).
+4. **Desktop Tiling Engine & 11 Skins:** Pixel-calculated binary split-tree window manager (`partition()` / `place()`) with drag-docking and 11 CSS skins (`Default`, `Black Dark Mode`, `Soft Mode`, `Matcha`, `Priority Mandiri`, plus 6 archived themes) — fundamentally incompatible with responsive mobile/iPad layouts.
+
+### 3.4 Legacy Security Risks Identified
+
+1. **No Authentication / Self-Declared Identity:** `a3cName` explicitly states _"Nama uji (bukan autentikasi)"_; any user can alter statuses, targets, KPIs, or archive programs locally or in shared JSON without RBAC.
+2. **Confidential Internal Data & Employee Photos Embedded in Source:** `seed` contains internal pipeline amounts, customer/system issue notes, and staff names; `L366` and `L1183` embed ~`2.6 MB` of base64 PNG team/leader portraits (`MORMEET`), and `L1741` embeds ~`2.3 MB` of internal guidebook WebP/PDF images.
+3. **Client-Side PIN Hashes:** 12-digit PIN SHA-256 hashes + salts (`tvStudiesDialog` custom indicator locks) are embedded in client JS and trivially bypassed via DevTools.
+4. **CSP Violations & Supply-Chain/Exfiltration Risks:** Runtime CDN injection (`tesseract.js` without SRI), public third-party CORS proxy (`proxy.cors.dev`), un-sandboxed external iframe (`halosky.dedyn.io`), and SoundCloud API calls violate `next.config.ts` CSP and leak operational/query metadata.
+5. **DOM XSS & Inline Handler Surfaces:** Heavy `innerHTML` rendering (`renderFocus` and `baselinePerformance` interpolate metrics/titles without escaping in places) and inline `onclick="..."` handlers violate strict CSP and XSS hygiene.
+6. **Unencrypted Local Evidence & Client-Only Privacy Veil:** Sensitive HO screenshots sit in local IndexedDB without retention/masking policy; Privacy Veil / Watermark / `@media print` block are cosmetic deterrents, not security controls.
+7. **Browser-Locked Team Sync:** `showDirectoryPicker` fails completely on iOS/iPadOS Safari, Android mobile browsers, and Firefox, blocking cross-device collaboration.
+
+---
+
+## 4. Product Blueprint & Simplified Workflows
+
+### 4.1 Simplified Two-Module Architecture
+
+```
+                         ┌─────────────────────────────────────┐
+                         │    Single Login (/login, Invite-Only)│
+                         └──────────────────┬──────────────────┘
+                                            ▼
+                         ┌─────────────────────────────────────┐
+                         │  Adaptive Landing Resolver (/dashboard)│
+                         └───┬──────────────┬──────────────┬───┘
+                             │              │              │
+        Single Module:       │  Multi-Module│              │ Single Module:
+        Gamification Only    │  User        │              │ Command Center Only
+                             ▼              ▼              ▼
+                     ┌──────────────┐ ┌───────────┐ ┌──────────────────┐
+                     │ /employee    │ │ /home     │ │ /command-center  │
+                     │ (Direct)     │ │ (Adaptive)│ │ (Direct)         │
+                     └──────────────┘ └─────┬─────┘ └──────────────────┘
+                                            │
+              ┌─────────────────────────────┴─────────────────────────────┐
+              ▼                                                           ▼
+┌──────────────────────────────┐                           ┌──────────────────────────────┐
+│  Module 1: Command Center    │                           │  Module 2: Gamification      │
+│  /command-center/*           │  <── STRICTLY DECOUPLED   │  /employee/* /reviewer/*     │
+│  • Matrix & Detail           │      NO AUTO POINTS ──>   │  /admin/* /management/*      │
+│  • Performance Monitor (4 KPI)│                          │  • Submit Activity & Track   │
+│  • Priority Alerts           │                           │  • Reviewer Queue            │
+│  • Deadline Radar            │                           │  • Leaderboard & Rewards     │
+│  • KPI Edit & Monthly Recap  │                           │  • Campaign/Rule/Ledger Mgmt │
+│  • Scorecard & Archives      │                           │  • Executive & CSV Reports   │
+└──────────────────────────────┘                           └──────────────────────────────┘
+```
+
+### 4.2 Role & Simple User Workflows
+
+| Persona / Role                                      | Primary Goal                                        | Simplified 3–4 Step Workflow in V3                                                                                                                                                                                                                                                                                           |
+| :-------------------------------------------------- | :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Employee** (`EMPLOYEE`)                           | Ikut kompetisi dan kumpulkan poin terverifikasi     | 1. **Pilih Aktivitas** dari kompetisi aktif (`/employee/campaigns` or `/employee/submissions/new`) → 2. **Ajukan Pencapaian** dengan form sederhana + pratinjau estimasi aturan → 3. **Pantau Status** (`Menunggu`, `Revisi`, `Disetujui`) → 4. **Terima Poin** di _Point Ledger_, naik di _Klasemen_, dan klaim _Reward_.   |
+| **Reviewer** (`REVIEWER`)                           | Verifikasi pengajuan wilayah/tim secara objektif    | 1. **Periksa Antrean** (`/reviewer/queue`, otomatis tersaring ke region/tim wewenang, anti-self-review aktif) → 2. **Putuskan** (_Setujui_, _Minta Revisi_, atau _Tolak_ + catatan) → 3. **Lanjut** ke pengajuan berikutnya secara mulus (atau pantau Command Center tanpa pindah mode).                                     |
+| **PIC** (`cc_user_permissions = 'pic'`, or `ADMIN`) | Memperbarui status operasional & angka KPI          | 1. **Buka Command Center** (`/command-center`, filter wilayah/program tugasnya) → 2. **Perbarui Status** (`Open`, `Menunggu`, `Revisi`, `Disetujui`, `Historis Done`, `N/A`) atau **Edit KPI** (`/command-center/kpi` dengan pratinjau perubahan) → 3. **Simpan** (tersinkron otomatis ke PostgreSQL + tercatat di Riwayat). |
+| **Admin** (`ADMIN`)                                 | Mengatur program, peserta, aturan poin & reward     | 1. **Konfigurasi Program** (Campaign/Kategori/Aturan Poin Gamifikasi di `/admin/campaigns` + Program/Target KPI Command Center) → 2. **Kelola Peserta & Hak Akses** (`/admin/participants`, termasuk penetapan scope `PIC` & role) → 3. **Kelola Reward & Audit** (`/admin/rewards`, `/admin/audit`, `/admin/reports`).      |
+| **Management** (`MANAGEMENT`)                       | Memantau eksekusi operasional & performa gamifikasi | 1. **Pantau Ringkasan Terpadu** (`/home` / `/command-center` + `/management`) untuk KPI operasional Area 3, Scorecard, dan metrik Gamification per region → 2. **Telusuri Tren & Radar** (read-only) → 3. **Ekspor Laporan** (`/management/reports`, `/command-center/kpi` JSON/CSV).                                        |
+
+---
+
+## 5. Feature Parity Matrix (Legacy HTML → AREA 3 V3)
+
+| Legacy Function                                                                                                                             | Expected Behavior                                                                                                                                                                                                     | V3 Destination                                                                                                                                               | Status                                                     | Verification Method                                                                                      |
+| :------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| **Mission Control Matrix** (`#win-matrix`)                                                                                                  | Tabel program per 6 kategori & 5 scope (`Jabar`, `JT-DIY`, `Kal`, `Buddy`, `Area 3`), 6 status (`na`–`legacy`), progress bar, pencarian, filter region/kategori/status, urut prioritas, tambah & detail program       | `/command-center` (Matrix tab/view + Slide-over Detail Sheet & Quick Status Popover; mobile card view)                                                       | **Backend Complete (Sprint 02) · UI Planned (Sprint 03)**  | Unit/SQL/HTTP tests verified; UI E2E planned Sprint 03                                                   |
+| **Performance Monitor** (`#win-margin`, combined 4 KPIs)                                                                                    | 4 KPI (`Pre Eligible Margin`, `Mass to Pareto`, `Dormant Activation`, `DayTrade`), kartu 3 region + `AREA 3` (`sum/target` untuk Margin; rerata tak berbobot untuk 3 KPI `%`), rank badge, edit target bulanan Margin | `/command-center` (top summary KPI strip) + Target Editor modal/sheet (`/command-center/kpi`)                                                                | **Backend Complete (Sprint 02) · UI Planned (Sprint 03)**  | Unit tests verified exact formulas (`areaAverage`, `marginPct`, dense rank); SQL RPC & snapshot verified |
+| **Priority Alerts** (`#win-alerts`)                                                                                                         | Daftar program dengan status `open` terbanyak; filter independen per region/scope & kategori; klik buka detail program                                                                                                | `/command-center` (Alerts panel / mobile tab) + `/home` highlights                                                                                           | **Backend Complete (Sprint 02) · UI Planned (Sprint 03)**  | Unit tests verified sorting & independent filters; UI E2E planned Sprint 03                              |
+| **Executive Scorecard** (`#scorecardPopup`)                                                                                                 | 5 ringkasan cepat (`Tracked Items`, `Checked`, `Outstanding`, `Execution Rate` checklist-only, `Next Review`) + filter klik langsung ke Matrix                                                                        | `/command-center` (Compact Scorecard strip / popover drawer)                                                                                                 | **Backend Complete (Sprint 02) · UI Planned (Sprint 03)**  | Unit test scorecard math (`done/applicable`) verified; UI E2E planned Sprint 03                          |
+| **Deadline Radar** (`#win-radar`)                                                                                                           | Kalender `1M`/`1W` WIB, highlight libur nasional & cuti bersama 2026–2027, aturan rutin, agenda berulang (`daily`/`weekly`/`monthly` + `H-n` reminder), klik ganda tambah kegiatan, lacak sumber ke Matrix            | `/command-center/radar` (Desktop split Calendar + Agenda; mobile segmented Calendar / Agenda)                                                                | **Backend Complete (Sprint 02) · UI Planned (Sprint 04)**  | Unit tests verified recurrence, holidays, WIB bounds & `Historis Done`; UI E2E planned Sprint 04         |
+| **KPI Quick Edit & Monthly Summary** (`#baselineQuickKpi`, `#baselineKpiHistory`)                                                           | Edit nilai aktual 4 KPI per region (`manual` flag + catatan sumber), capture snapshot bulanan (`Manual`/`Auto EOM`), filter bulan, hapus capture, export JSON                                                         | `/command-center/kpi` + `/api/command-center/kpi-export`                                                                                                     | **Backend & Export API Complete (Sprint 02) · UI (Sp.03)** | SQL RPCs + JSON export route `401/403/200` verified live                                                 |
+| **Archives & History** (`#baselineArchiveDialog`, `#baselineRadarArchive`, `#apHistory`, `#a3cHistory`)                                     | Soft-archive & pulihkan program Matrix (melindungi 4 program KPI), arsip/auto-arsip agenda Radar (`Historis Done`), riwayat perubahan status per cell & shared audit history                                          | `/command-center/archive` + `/admin/audit` (`audit_logs`) + `cc_program_status_history`                                                                      | **Backend Complete (Sprint 02) · UI Planned (Sprint 04)**  | Immutable `cc_program_status_history` + soft-archive RPC verified in PG 17                               |
+| **HO Data Update & OCR** (`#hoModal`, `Tesseract.js`, IndexedDB archive)                                                                    | Paste/upload screenshot HO & update terstruktur per program terkunci dengan diff preview & konfirmasi eksplisit                                                                                                       | `/command-center` (Structured HO Update Sheet + `cc_evidence_references`); **Client CDN OCR Deferred**                                                       | **Partial / Blocked (`OQ-04`)**                            | `cc_evidence_references` & KPI source tracking ready; OCR/image upload gated behind `OQ-04`              |
+| **Status Evidence Images** (`area3-approval-evidence-v1`)                                                                                   | Lampiran bukti teks/referensi & gambar per status program                                                                                                                                                             | `cc_program_scopes.evidence_ref` + `cc_evidence_references` (`text` Sprint 02; Storage upload gated by `OQ-04`)                                              | **Text Backend Ready (Sprint 02) · Upload Gated**          | Zod validation + RLS/audit verified in PG 17                                                             |
+| **Team Sync** (`area3CollaborativeV237` File System Access)                                                                                 | Sinkronisasi multi-user lintas PC, histori bersama, tanpa bentrok diam-diam, backup JSON                                                                                                                              | **Superseded by PostgreSQL + RLS + `CONFLICT_VERSION` Optimistic Concurrency** + Admin JSON Import Preview/Commit (`cc_import_legacy_batch`)                 | **Backend & Import Complete (Sprint 02)**                  | Live PG 17 concurrency conflict (`CONFLICT_VERSION`) + synthetic import unit/SQL tests passed            |
+| **Workspace & Layout Templates** (`#layoutModal`, `#priorityWorkspaceModal`, `#layoutTemplateMenu`)                                         | Simpan/muat urutan prioritas & filter preset per user, theme toggle (Light/Dark)                                                                                                                                      | **Simplified:** Saved Filter/Order Views (`user_workspace_preferences`) + existing V2.1 Light/Dark `ThemeToggle`; desktop drag-dock pixel tiling **Retired** | **Planned (Sprint 04)**                                    | Preference persistence + cross-viewport responsive layout verification (`320px`–`1440px`)                |
+| **User Guidebook** (`#userGuidebookDialog`, `a3UserGuideScript`)                                                                            | Panduan interaktif multi-bab untuk pengguna non-teknis                                                                                                                                                                | `/guidebook` (searchable in-app role-aware guide pages using clean synthetic visuals; no 2.3MB base64 PDF/internal screenshots)                              | **Planned (Sprint 04)**                                    | Route access + mobile/desktop readability + zero leaked internal assets check                            |
+| **MORMEET Banner, Privacy Veil & Watermark** (`#morMeetBanner`, `#privacyToggle`, `#watermarkToggle`)                                       | Toggle header branding MORMEET, opsional quick privacy veil/watermark sesi                                                                                                                                            | Clean branded SVG MORMEET banner toggle (no real portrait base64); optional lightweight screen-veil utility (never treated as auth)                          | **Planned (Sprint 04)**                                    | Visual & bundle scan (0 real photos, 0 base64 bloat)                                                     |
+| **Individual Legacy KPI Tiles** (`#win-mass`, `#win-dormant`, `#win-daytrade`)                                                              | Panel terpisah yang sudah digabung di legacy ke Performance Monitor                                                                                                                                                   | Consolidated inside Performance Monitor (`/command-center`)                                                                                                  | **Superseded (Already Merged)**                            | Verified covered by Performance Monitor                                                                  |
+| **Trading Desk & Charting** (`#win-recommendation`, `halosky.dedyn.io`, `proxy.cors.dev`, `api.co.id`, TradingView, `tvStudiesDialog` PINs) | Hidden legacy module: external daily stock rec iframe, watchlist, screener, chart, client PINs                                                                                                                        | **Retired / Out of Scope**                                                                                                                                   | **Retired**                                                | Confirmed excluded from bundle, CSP, and navigation                                                      |
+| **Karaoke / Music Player** (`#karaokePanel`, SoundCloud)                                                                                    | Floating SoundCloud karaoke widget                                                                                                                                                                                    | **Retired / Out of Scope**                                                                                                                                   | **Retired**                                                | Confirmed excluded from bundle, CSP, and navigation                                                      |
+| **Orphaned Legacy Mobile Hooks** (`.a3-mobile`, `#mobileNav`)                                                                               | Dead CSS/JS hooks from earlier HTML iteration                                                                                                                                                                         | Superseded by native V2.1/V3 responsive `AppShell`                                                                                                           | **Superseded**                                             | Playwright multi-viewport sweeps (`320px`–`1440px`)                                                      |
+| **Gamification Suite** (Campaigns, Submissions, Review Queue, Point Ledger, Leaderboard, Rewards, Reports, CSV)                             | Seluruh alur V2.1 `Participant Hub` + `Control Center` Gamification                                                                                                                                                   | `/employee/*`, `/reviewer/*`, `/admin/*`, `/management/*` (unified under V3 task navigation)                                                                 | **Implemented (V2.1 Preserved)**                           | Existing `vitest` (`55` tests) + Playwright E2E + PG 17 SQL suites                                       |
+
+---
+
+## 6. Architecture & Minimum Database Plan
+
+### 6.1 Database Design Strategy (Additive & Non-Breaking)
+
+All **19 existing Gamification tables**, `v_user_point_balances`, and all **10 V2.1 migrations** remain untouched in structure and invariants. V3 adds **8 minimal, normalized `cc_*` / workspace tables** in a new migration (`202612170001_v3_command_center.sql` in Sprint 02), keeping `public.regions` strictly at 3 geographic regions so existing Gamification leaderboards and regional charts stay 100% intact.
+
+| #   | Proposed Table                      | Purpose & Key Columns                                                                                                                                                                                                                                                                                                                             | Key Constraints & Security                                                                                                                                                                                                           |
+| :-- | :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `public.cc_user_permissions`        | Grants Module 1 Command Center access & `PIC` edit scope without changing `roles.code` (`user_id`, `access_level` `'viewer' \| 'pic' \| 'manager'`, nullable `region_id`, `allow_area_scope` boolean, `allow_buddy_scope` boolean, `is_active`, `assigned_by`)                                                                                    | `UNIQUE NULLS NOT DISTINCT (user_id, region_id)`; `ADMIN` auto-maps to `manager`; `MANAGEMENT` auto-maps to `viewer`; RLS admin-managed only                                                                                         |
+| 2   | `public.cc_categories`              | 6 Command Center categories (`HNW_MANDATORY_HO`, `TRADER_COMMUNITY`, `ASPIRASI_WILAYAH`, `STRATEGIC_ISSUES`, `FORM_ESKALASI`, `POTENSI_PIPELINE`)                                                                                                                                                                                                 | `UNIQUE (code)`, `display_order`, `is_active`                                                                                                                                                                                        |
+| 3   | `public.cc_programs`                | Operational items (`category_code`, `title`, `deadline_label`, `deadline_date`, `schedule_config jsonb`, `notes`, `next_action`, `pic_name`, `pic_user_id`, `target_summary`, `priority_rank`, `is_kpi_protected`, `ho_notes`, `ho_action`, `ho_pic`, `ho_target`, `ho_updated_at`, `ho_source`, `archived_at`, `archived_by`, `version integer`) | Optimistic concurrency via `version` increment; soft-archive via `archived_at` (physical delete blocked for non-admin/audit safety); `created_by` FK                                                                                 |
+| 4   | `public.cc_program_statuses`        | Status per program x 5 scopes (`scope_code IN ('JABAR_JUARA','JATENG_DIY','KALIMANTAN','BUDDY','AREA_3')`, nullable `region_id`, `status IN ('na','open','pending','revision','approved','legacy')`, `status_note`, `evidence_ref`, `updated_by`, `updated_at`, `version`)                                                                        | `UNIQUE (program_id, scope_code)`; RLS allows `ADMIN` (`manager`) or scoped `PIC` matching `region_id` / `allow_area_scope` / `allow_buddy_scope` / `pic_user_id`; trigger emits immutable `audit_logs` entry on every status change |
+| 5   | `public.cc_kpi_metrics`             | Current regional actual & target values for the 4 KPIs (`metric_key IN ('pre_eligible_margin','mass_to_pareto','dormant_activation','daytrade')`, `region_id`, `program_id`, `unit IN ('count','percent')`, `actual_value >= 0`, `target_value > 0`, `source_kind IN ('seed','manual','ho_verified')`, `source_note`, `updated_by`)               | `UNIQUE (metric_key, region_id)`; RLS allows `ADMIN` for targets/all regions and scoped `PIC` for assigned region actuals; audit-logged                                                                                              |
+| 6   | `public.cc_kpi_snapshots`           | Monthly KPI History captures (`period_month YYYY-MM`, `capture_mode IN ('manual','auto_eom','ho_sync')`, `note`, `snapshot_payload jsonb`, `captured_by`, `captured_at`)                                                                                                                                                                          | Immutable snapshot rows (insert + admin delete/cleanup only if policy permits); JSON export source                                                                                                                                   |
+| 7   | `public.cc_agenda_archives`         | Archived / restored Radar agenda items (`archive_key`, `program_id`, `item_title`, `agenda_date`, `reason IN ('manual','historis_done')`, `archived_by`, `archived_at`, `restored_at`)                                                                                                                                                            | User/team scoped operational agenda archive separate from `cc_programs.archived_at`                                                                                                                                                  |
+| 8   | `public.user_workspace_preferences` | Lightweight per-user saved Matrix filter/sort presets (`id`, `user_id`, `name`, `preset_type`, `config jsonb`, `is_default`)                                                                                                                                                                                                                      | Owner-scoped RLS (`user_id = auth.uid()`) replacing `localStorage` priority workspaces                                                                                                                                               |
+
+**Deferred Optional Table (Gated by `OQ-04`):** `public.cc_evidence_files` (referencing private Supabase Storage bucket `command-center-evidence`) will only be added once image retention, client-masking rules, and MIME/AV policies are confirmed.
+
+### 6.2 Strict Separation Invariants
+
+- **Zero Cross-Module Point Triggers:** No foreign key, trigger, or RPC may bridge `cc_programs`, `cc_program_statuses`, or `cc_kpi_metrics` into `point_ledger`, `submissions`, or `reward_awards`.
+- **Single Audit Trail:** Every Command Center status change, KPI/target update, program archive/restore, and permission grant writes a structured record into existing `public.audit_logs` via trusted server/RPC context.
+- **Timezone Contract:** All timestamps stored in UTC (`timestamptz`); `deadline_date`, Radar calendars, KPI `period_month`, and `HO` timestamps evaluated/displayed in `Asia/Jakarta` (`WIB`).
+
+---
+
+## 7. Permission, Module Access & Route Strategy
+
+### 7.1 Effective Permission Resolution
+
+Existing `roles` (`EMPLOYEE`, `REVIEWER`, `ADMIN`, `MANAGEMENT`) remain canonical. Module capabilities derive cleanly from `roles` + `cc_user_permissions`:
+
+| Role / Assignment                                                                                             | Module 1: Command Center                                                                              | Module 2: Gamification                                                                                                                                         | Default Landing Route                         |
+| :------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------- |
+| **Pure `EMPLOYEE`** (no `cc_user_permissions`)                                                                | None                                                                                                  | Participant (`submit`, `track`, `leaderboard`, `rewards`)                                                                                                      | **`/employee`** (direct, single-module)       |
+| **Operational-Only `PIC` or `CC Viewer`** (`cc_user_permissions` only, no `EMPLOYEE`/`REVIEWER`/`MANAGEMENT`) | `pic` (scoped edit status/KPI) or `viewer` (read-only)                                                | None                                                                                                                                                           | **`/command-center`** (direct, single-module) |
+| **`EMPLOYEE` + `PIC`** (`EMPLOYEE` + `cc_user_permissions='pic'`)                                             | `pic` (scoped regional/program operational status & KPI update)                                       | Participant (`submit`, `track`, `leaderboard`, `rewards`)                                                                                                      | **`/home`** (adaptive multi-module home)      |
+| **`REVIEWER`** (with or without `EMPLOYEE`; optional `pic` if assigned)                                       | `viewer` (or scoped `pic` if granted)                                                                 | Reviewer Queue (regional/team scoped, self-review blocked) + Participant if `EMPLOYEE`                                                                         | **`/home`** (adaptive multi-module home)      |
+| **`MANAGEMENT`**                                                                                              | `viewer` (read-only Monitor, Matrix, Radar, Scorecard, KPI Recap)                                     | Management Executive & Reporting (read-only)                                                                                                                   | **`/home`** (adaptive multi-module home)      |
+| **`ADMIN`**                                                                                                   | `manager` (full Command Center CRUD, all regions/Buddy/Area 3, targets, archives, JSON backup/import) | Full Gamification Governance (`campaigns`, `rules`, `participants`, `rewards`, `ledger`, `audit`, `reports`, plus `reviewer/queue` excluding self-submissions) | **`/home`** (adaptive multi-module home)      |
+
+_(Note: Existing `/dashboard` redirects using this same `resolveLandingRoute(user)` rule so bookmarks and post-login redirects work seamlessly.)_
+
+### 7.2 Route Map & Task-Based Navigation
+
+- **Public / Auth:** `/login`, `/unauthorized`, `/api/health`, `/auth/logout`
+- **Unified Entry:** `/home` (Adaptive Multi-Module Home — shows authorized Operational Pulse + Gamification Quick Actions/Tasks without forcing a hub switch), `/dashboard` (smart landing redirect), `/profile`, `/guidebook`
+- **Module 1 — Command Center:**
+  - `/command-center` — Matrix, Performance Monitor (4 KPIs), Priority Alerts, Scorecard summary, Program Detail Drawer
+  - `/command-center/radar` — Deadline Radar (1M/1W Calendar, SKB 3 Menteri Holidays, Next Actions, Routine & Custom Schedules)
+  - `/command-center/kpi` — KPI Quick Edit, Margin Monthly Targets, Monthly KPI Summary & JSON Export
+  - `/command-center/archive` — Matrix Activity Archive & Radar Agenda Archive + Restore
+- **Module 2 — Gamification (Existing V2.1 Routes Preserved):**
+  - Participant tasks: `/employee`, `/employee/campaigns`, `/employee/campaigns/[id]`, `/employee/submissions`, `/employee/submissions/new`, `/employee/submissions/[id]`, `/employee/submissions/[id]/revision`, `/employee/leaderboard`, `/employee/rewards`, `/employee/profile`
+  - Reviewer tasks: `/reviewer`, `/reviewer/queue`, `/reviewer/queue/[id]`
+  - Admin & Management tasks: `/admin`, `/admin/campaigns`, `/admin/participants`, `/admin/rewards`, `/admin/reports`, `/admin/audit`, `/management`, `/management/reports`, `/api/reports/submissions`
+
+**Navigation Shell Simplification (`src/lib/navigation/config.ts` + `src/components/layout/app-shell.tsx`):**
+
+- Remove the mandatory `Participant Hub` vs `Control Center` mode switcher.
+- Sidebar/Drawer displays **one unified, permission-filtered task tree** clearly grouped under `Beranda`, `Command Center` (if authorized), `Gamification` (if authorized), and `Panduan & Profil`.
+- Pending Review counts or Priority Alert badges appear inline on the task link so a multi-role user (`ADMIN`, `REVIEWER`, `EMPLOYEE+PIC`) clicks straight to the task in one hop.
+- Mobile bottom bar (`< 768px`) adapts cleanly to the user's primary authorized tasks (capped at `<= 5` tabs; secondary links live cleanly in the left Sheet drawer).
+
+---
+
+## 8. Responsive & Visual Design Direction
+
+V3 builds directly on the verified **V2.1 Corporate Performance Arena** design system (`docs/finalization-v2.1/DESIGN_SYSTEM_V2.1.md`, `RESPONSIVE_LAYOUT_SPEC.md`)—rejecting the legacy HTML's non-responsive desktop pixel-tiling and 11 arbitrary themes in favor of a calm, accessible, nontechnical corporate fintech UI:
+
+- **Palette & Typography:** Light-first default (`#F3F6FA` canvas, `#FFFFFF` cards, `#173758` Primary Navy, `#C7A15A` Muted Gold, `#16816A` Success) with full `.dark` parity (`#0B1422` / `#142237` / `#E7BD73` / `#46B89B`), `Plus Jakarta Sans` UI copy, `JetBrains Mono` codes, and `tabular-nums` for all KPI numbers, percentages, ranks, and WIB dates.
+- **Nontechnical Plain Indonesian UX:** Replace cryptic legacy labels (`COT`, `HNW`, `HO`, internal abbreviations without context) with clear Indonesian labels and inline tooltips, clear status pills (`✓ Disetujui`, `✓* Historis Done`, `◷ Menunggu`, `↺ Revisi`, `• Open`, `— N/A`), and explicit confirmation/diff previews before saving KPIs or HO updates.
+- **Responsive Breakpoint Strategy (Viewport-Driven, Zero UA Sniffing):**
+  - **Mobile (`320px–767px`):** Stacked single-column cards—Performance Monitor 4 KPIs as compact expandable region cards; Mission Control Matrix as searchable/filterable program cards with inline tap-to-open status chips + bottom Sheet detail editor; Deadline Radar with segmented toggle (`Kalender` | `Agenda`); fixed bottom navigation (`<= 5` items + `safe-area-inset-bottom`).
+  - **iPad / Tablet (`768px–1023px` Portrait & `1024px+` Landscape):** `72px` compact left icon rail + top drawer button (`< lg`), 2-column KPI grid, collapsible filter bar, horizontal-scroll-free responsive Matrix table with sticky program column and slide-over detail Sheet.
+  - **Desktop (`1024px–1600px+`):** Full `236px` collapsible sidebar, high-clarity 2-column / grid Command Center layout (Performance Monitor strip + Scorecard bar at top; Matrix & Priority Alerts side-by-side or cleanly tabbed without overlapping floating windows), split Calendar + Next Actions in Radar.
+
+---
+
+## 9. Security Blockers, Operational Risks & Unresolved Business Decisions
+
+### 9.1 Immediate Blockers Requiring Resolution Before Production / Cloud Demo
+
+| ID         | Severity            | Blocker                                                                           | Impact & Required Action                                                                                                                                                                                                                                                                                                                                           |
+| :--------- | :------------------ | :-------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **BLK-01** | **P0 (Cloud)**      | **V2.1 Cloud Secret Rotation & Public Signup Lock** (`sojwqfzzxcazgsqokkss`)      | Owner must rotate previously shared `sb_secret_*` key, update Vercel env vars, turn OFF `Allow new users to sign up` in Supabase Cloud Auth, and deploy V2.1+ migrations/CSP headers before any cloud demo.                                                                                                                                                        |
+| **BLK-02** | **P0 (Data)**       | **Confidential Internal Data in Legacy HTML** (`AREA3_COMMAND_CENTER_V1.00.html`) | Legacy `seed` contains real pipeline figures, commercial fee/penalty notes, customer issues, and staff names. **Hard rule:** Use **strictly synthetic operational seed data** in repo/demo environments; build an Admin-only authenticated JSON import tool for private internal use only. Never commit or publish `AREA3_COMMAND_CENTER_V1.00.html` to `public/`. |
+| **BLK-03** | **P0 (Privacy)**    | **Embedded Real Employee/Leader Portraits** (~`2.6 MB` base64 PNGs)               | `morMeetBanner` & `a3MormeetSeed` contain real employee photos. Replace with synthetic vector illustration in repo/demo; if internal portraits are required later, host in private authenticated Storage with HR/consent sign-off.                                                                                                                                 |
+| **BLK-04** | **P1 (Policy/CSP)** | **HO Screenshot Upload & Client-Side OCR (`Tesseract.js`)**                       | `Tesseract.js` CDN injection violates strict `CSP`, adds multi-MB WASM weight, and `OQ-04` has not approved screenshot retention/SID masking/virus scanning. Sprint 03 delivers structured manual HO update + diff preview; OCR & image upload remain gated behind `OQ-04` sign-off.                                                                               |
+| **BLK-05** | **P1 (Scope/Sec)**  | **External Untrusted Services & Hidden Modules**                                  | `halosky.dedyn.io`, `proxy.cors.dev`, `api.co.id`, TradingView, client-side indicator PINs, and SoundCloud Karaoke violate CSP, leak queries, and fall outside the two V3 modules. **Decision recommended:** Officially retire all of them in V3.                                                                                                                  |
+| **BLK-06** | **P1 (Sync/UX)**    | **Offline Team Sync Expectations (`AREA3_V237_SHARED`)**                          | Legacy `showDirectoryPicker` OneDrive folder sync fails on iPadOS/mobile and causes split-brain files. Replacing it with PostgreSQL solves online multi-user sync across all devices, **unless** stakeholders require disconnected offline editing (which would add PWA/IndexedDB mutation queue complexity).                                                      |
+
+### 9.2 Unresolved Business Decisions
+
+- **Existing Gamification Policy Questions (`OQ-01` – `Q-12`):** Carried unchanged from `docs/ASSUMPTIONS_AND_OPEN_QUESTIONS.md` and `docs/finalization-v2.1/BUSINESS_RULE_GAPS.md` (official category scoring formulas, 2-tier approval, strict team vs region scope, evidence masking/retention, tie-breaks, monetary vs non-monetary rewards, post-reversal/finalization rules, corporate SSO/MFA).
+- **New V3 Command Center Questions (`VQ-01` – `VQ-05`):**
+  1. **`VQ-01` (`PIC` Scope Default):** Should existing `REVIEWER` accounts default to Command Center `viewer` (read-only) with explicit `pic` grants by Admin, or automatically act as `pic` for their `region_id`?
+  2. **`VQ-02` (`Buddy` & `Area 3` Column Governance):** Who is authorized to update the `Buddy` (`4`) and `Area 3` (`3`) checklist columns in Mission Control Matrix (`ADMIN` only, or regional `PIC`s too)?
+  3. **`VQ-03` (Offline Sync Requirement):** Is real-time HTTPS PostgreSQL + Admin JSON Export/Import sufficient for all field users, or is true offline write queueing required on mobile/iPad?
+  4. **`VQ-04` (Operational Historical Import):** Does an authorized internal coordinator need a one-time `AREA3_V237_MASTER.json` / backup importer inside `/admin` (or `/command-center`) when deploying privately?
+  5. **`VQ-05` (Retiring Legacy Hidden Modules):** Confirm stakeholder sign-off to permanently retire Trading Desk (`win-recommendation`), custom PIN chart indicators, and SoundCloud Karaoke from AREA 3 V3.
+
+---
+
+## 10. Sprint 01 Acceptance Criteria & Recommended Implementation Order
+
+### Sprint 01 Acceptance Criteria (Audit & Foundation)
+
+- [x] Existing codebase, routes, RBAC, 19-table PostgreSQL schema, V2.1 security reports, and open business gaps inspected (`docs/PROJECT_STATUS.md`, `BUSINESS_RULE_GAPS.md`, `src/lib/auth/rbac.ts`, `src/lib/navigation/config.ts`).
+- [x] Original `AREA3_COMMAND_CENTER_V1.00.html` source & JavaScript fully audited without relying on screenshots (all active panels, 50-item seed structure, 4 KPI formulas, hidden Trading/Karaoke modules, `localStorage`/`IndexedDB`/File System Access sync, `Tesseract.js` OCR, external URLs, and security risks cataloged).
+- [x] Complete Feature Parity Matrix documented covering Matrix, Performance Monitor, Priority Alerts, Deadline Radar, KPI Editing/Recap, Scorecard, Archives, History, Workspace/Templates, Team Sync, Guidebook, and hidden legacy modules.
+- [x] Simplified two-module architecture, permission-driven task navigation (zero mandatory role switching), single-module vs adaptive multi-module landing, and 5 persona workflows defined.
+- [x] Minimal additive database schema (`cc_*` tables), route/permission strategy, responsive Mobile/iPad/Desktop plan, blockers, and open questions captured in `docs/v3/PROJECT_STATE.md`.
+- [x] Essential V3 governance rules appended to `AGENTS.md` without overwriting unrelated V1–V2.1 rules.
+- [x] Zero major features implemented in Sprint 01; zero real internal data, secrets, or portraits copied into tracked files.
+
+### Recommended V3 Implementation Order (Sprints 02–05)
+
+1. **Sprint 02 — Database Foundation, Unified Permissions & Adaptive Shell:**
+   - Add migration `202612170001_v3_command_center.sql` (`cc_*` tables + RLS + audit triggers + synthetic Command Center seed data only).
+   - Evolve `src/lib/auth/rbac.ts`, `src/lib/navigation/config.ts`, and `src/components/layout/app-shell.tsx` to unified task-based navigation (removing mandatory hub switch), add `/home` adaptive dashboard and direct `/command-center` vs `/employee` landing, and update unit/navigation tests.
+2. **Sprint 03 — Command Center Core (Matrix, Performance Monitor, Alerts, Scorecard, KPI Edit):**
+   - Implement `/command-center` (Mission Control Matrix CRUD/status/priority/filters/detail Sheet, Performance Monitor preserving exact Margin & unweighted Area 3 formulas, Priority Alerts, Executive Scorecard) and `/command-center/kpi` (Quick Edit KPI, Margin Target Editor, Monthly KPI Snapshots & JSON export).
+   - Implement Admin participant permission assignment for `PIC` scopes inside `/admin/participants`.
+3. **Sprint 04 — Command Center Advanced (Radar, Archives, Structured HO Sync, Preferences, Guidebook & MORMEET):**
+   - Implement `/command-center/radar` (1M/1W WIB calendar, 2026–2027 national holidays, recurring schedules, routine rules, source locator), `/command-center/archive` (Matrix & Radar archives/restore), structured HO diff-preview updater (+ Admin JSON backup/import if `VQ-04` approved), saved filter/order presets, clean `/guidebook`, and sanitized SVG MORMEET toggle.
+4. **Sprint 05 — Comprehensive QA, Cross-Device Sweeps, Security Audit & Release Gate:**
+   - Full regression across both modules (Vitest + live PG 17 RLS/trigger tests + Playwright E2E across Mobile `320px–430px`, iPad Portrait/Landscape `768px–1024px`, Desktop `1280px–1920px`), bundle secret/asset verification, and V3 Release Report.
+
+---
+
+## 11. Sprint 02 Implementation Results (Backend, Database & Integration)
+
+### 11.1 Delivered Artifacts
+
+- **PostgreSQL 17 Additive Migration ([202612170001_v3_command_center.sql](file:///Users/devianwahyu/Dashboard%20Mansek/supabase/migrations/202612170001_v3_command_center.sql)):**
+  - `12` additive tables (`cc_user_permissions`, `cc_portfolios`, `cc_programs`, `cc_program_scopes`, `cc_program_status_history`, `cc_kpi_definitions`, `cc_kpi_targets`, `cc_kpi_observations`, `cc_kpi_snapshots`, `cc_radar_archives`, `cc_evidence_references`, `user_workspace_preferences`) with RLS enabled, `anon` revoked, and zero foreign keys/triggers touching Gamification `point_ledger`, `submissions`, or `reward_awards`.
+  - Security-definer helpers enforcing fail-closed permissions (`current_user_is_management_only`, `current_user_cc_access_level`, `current_user_can_view_cc`, `current_user_can_edit_cc_scope`, `current_user_can_edit_cc_region_kpi`), safety triggers (`enforce_cc_permission_safety`, `enforce_cc_program_scope_integrity`, `trg_cc_program_status_history_immutable`), and `8` audited concurrency-safe RPCs (`cc_update_program_status`, `cc_upsert_program`, `cc_archive_or_restore_program`, `cc_update_kpi_observation`, `cc_update_kpi_target`, `cc_capture_kpi_snapshot`, `cc_reorder_programs`, `cc_import_legacy_batch`).
+- **Synthetic V3 Seed ([supabase/seed.sql](file:///Users/devianwahyu/Dashboard%20Mansek/supabase/seed.sql)):** Added Section 9 with `6` portfolios, `12` synthetic operational programs (including `4` KPI-protected anchors and `1` soft-archived item), `60` scope rows, `4` KPI definitions, `3` default targets (`5`/region), `12` synthetic observations, `1` monthly snapshot, `1` Radar archive, `1` evidence ref, `1` workspace preference, and `1` scoped `PIC` permission for Dimas (`JABAR_JUARA` only).
+- **Shared Auth & RBAC ([src/lib/auth/rbac.ts](file:///Users/devianwahyu/Dashboard%20Mansek/src/lib/auth/rbac.ts), [src/features/auth/server.ts](file:///Users/devianwahyu/Dashboard%20Mansek/src/features/auth/server.ts), [src/features/auth/actions.ts](file:///Users/devianwahyu/Dashboard%20Mansek/src/features/auth/actions.ts)):** Extended `AuthorizedUser` with `ccPermissions`, added `resolveModuleAccess`, `resolveV3LandingRoute`, `canViewCommandCenter`, `canEditCommandCenterScope`, `canEditCommandCenterKpiRegion`, `canManageCommandCenter`, `isManagementOnlyUser`, and `canAccessUserRoute`, plus `isProtectedPath` protection for `/home` and `/command-center*` without breaking existing Gamification landing routes ahead of Sprint 03 UI.
+- **Command Center Backend Domain ([src/features/command-center/](file:///Users/devianwahyu/Dashboard%20Mansek/src/features/command-center/contracts.ts)) & API ([route.ts](file:///Users/devianwahyu/Dashboard%20Mansek/src/app/api/command-center/kpi-export/route.ts)):**
+  - `contracts.ts`: Zod validation schemas, `CONFLICT_VERSION` detection, and sanitized Indonesian RPC error mapping.
+  - `calculations.ts`: Centralized KPI calculations (`Pre Eligible Margin` actual/target ratio; unweighted 3-region arithmetic mean for `Mass to Pareto`, `Dormant Activation`, `DayTrade`; dense competition ranks), binary progress rollup, Priority Alerts, Executive Scorecard, and Deadline Radar (`SKB 3 Menteri 2026–2027` holidays, `daily`/`weekly`/`monthly` recurrence with month-end clamping, `H-n` reminders, `Historis Done` auto-archive).
+  - `import.ts`: Validated legacy JSON backup preview (`area3-collab-pilot-v1` & raw matrix arrays), prototype-pollution guard, dummy-record rejection, `[0..4]` -> scope mapping, duplicate detection (`external_collab_id` + normalized `portfolio:title`), and transactional Admin import commit via `cc_import_legacy_batch`.
+  - `server.ts` & `actions.ts`: RLS-scoped queries and Zod-validated Server Actions for all operational mutations, KPI edits, archives, preferences, permission assignment, and import.
+  - `/api/command-center/kpi-export`: Fail-closed (`401`/`403`/`200`) JSON snapshot export.
+
+### 11.2 Migration & Environment Safety Instructions
+
+- **Local Development / Demo Reset (OrbStack/Docker):** Run `bash scripts/reset-demo-db.sh --confirm-local-demo-reset` to apply all `11` migrations (`202612140001`–`202612170001`) and synthetic `seed.sql` strictly against `127.0.0.1:54322`.
+- **Cloud Protection Guard:** **DO NOT** run `supabase db push` or `supabase db reset --remote` against the linked project `sakikffbqnupswscpees` (`Food Count`), and **DO NOT** deploy V3 migrations to the stable cloud demo (`sojwqfzzxcazgsqokkss` / `dashboard-mansek.vercel.app`) until `BLK-01` (secret rotation + public signup OFF + V2.1 parity) and V3 Sprint 03–05 QA are cleared.
+
+### 11.3 Verification Results (Sprint 02)
+
+- `npm run typecheck` (`tsc --noEmit`) — **PASSED** (`0` errors)
+- `npx eslint . --max-warnings=0` — **PASSED** (`0` errors, `0` warnings)
+- `npm run test` (`vitest run`) — **PASSED** (`12` test files, `62` tests including KPI parity, Radar recurrence/holidays, legacy import validation/duplicates, V3 RBAC/PIC/Management-lock, proxy `/home` + `/command-center` protection, and static migration invariants)
+- `npm run build` (`next build`) — **PASSED** (`31` compiled routes including `/api/command-center/kpi-export` + `Proxy`; `.next/static/` scan clean)
+- `npm run test:e2e` (`playwright test` against local `next start -p 3110`) — **PASSED** (`8/8` smoke, `/home` + `/command-center` + `/api/command-center/kpi-export` fail-closed `401` checks)
+- **Live PostgreSQL 17 SQL Suites (`tests/sql/`):**
+  - `verify_v3_sprint02_live.sql` — **PASSED** (`V3_SPRINT02_ALL_SQL_ASSERTIONS_PASSED`: pure Employee block, Management read-only + non-escalation, Jabar PIC cross-region/Area/Buddy block, self-approval block, `CONFLICT_VERSION` concurrency guard, zero point-ledger coupling, legacy import duplicate skipping, and Gamification duplicate approval block)
+  - `verify_sprint05_live.sql`, `verify_v21_sprint01_live.sql`, `verify_v21_sprint03_live.sql` — **PASSED** (all V2.1 Gamification regressions green)
+- **Live HTTP Auth, PostgREST RLS & KPI Export Verification:** Confirmed over HTTP against local Supabase Auth (`127.0.0.1:54321`) + production build (`127.0.0.1:3110`): pure `EMPLOYEE` gets `0` CC rows & `403` on `/api/command-center/kpi-export`; `MANAGEMENT`, `REVIEWER+PIC`, and `ADMIN` preserve existing Gamification login routes and receive `200` JSON export while unauthorized RPC mutations fail closed.
+
+### 11.4 Unresolved Blockers Carried into Sprint 03
+
+- `BLK-01` (Cloud `sojwqfzzxcazgsqokkss` secret rotation & signup lock), `BLK-04` (`OQ-04` screenshot storage & OCR policy), `BLK-06` / `VQ-03` (confirmation on whether true offline write queueing is needed beyond PostgreSQL + JSON backup), plus `OQ-01`–`Q-12` and `VQ-01`–`VQ-05`.
+- Note on UI visibility: Per Sprint 02 scope (_"Do not redesign the frontend in this sprint"_), `/home` and `/command-center/*` UI pages and unified `AppShell` navigation updates are scheduled for Sprint 03; existing V2.1 role dashboards remain active without regression.
