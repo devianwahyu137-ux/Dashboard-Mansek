@@ -351,7 +351,7 @@ export function previewLegacyCommandCenterImport(
     let externalCollabId: string | null = null;
     if (typeof meta._collabId === 'string' && meta._collabId.trim()) {
       const candidate = meta._collabId.trim();
-      if (/^[a-f0-9-]{36}$/i.test(candidate)) {
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate)) {
         externalCollabId = candidate.toLowerCase();
       } else {
         warnings.push('Format _collabId diabaikan karena bukan UUID valid.');
@@ -372,19 +372,34 @@ export function previewLegacyCommandCenterImport(
       meta.schedule && typeof meta.schedule === 'object' && !Array.isArray(meta.schedule)
         ? (meta.schedule as Record<string, unknown>)
         : {};
-    const scheduleRepeat = ['none', 'daily', 'weekly', 'monthly'].includes(String(sched.repeat))
+    const rawRepeat = ['none', 'daily', 'weekly', 'monthly'].includes(String(sched.repeat))
       ? (String(sched.repeat) as LegacyMappedProgram['scheduleRepeat'])
       : 'none';
     const rawTime = cleanString(sched.time, 10);
-    const scheduleTimeWib = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : null;
-    const scheduleReminder = ['off', '0', '1', '3', '7'].includes(String(sched.reminder))
+    const parsedTimeWib = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : null;
+    const rawReminder = ['off', '0', '1', '3', '7'].includes(String(sched.reminder))
       ? (String(sched.reminder) as LegacyMappedProgram['scheduleReminder'])
       : 'off';
     const rawUntil = cleanString(sched.until, 20);
-    const scheduleUntil =
+    const parsedUntil =
       rawUntil && parseIsoDateParts(rawUntil) && (!deadlineDate || rawUntil >= deadlineDate)
         ? rawUntil
         : null;
+
+    const hasScheduleWithoutDeadline =
+      !deadlineDate &&
+      (rawRepeat !== 'none' ||
+        parsedTimeWib !== null ||
+        rawReminder !== 'off' ||
+        parsedUntil !== null);
+    if (hasScheduleWithoutDeadline) {
+      warnings.push('Pengaturan jadwal/pengingat dikosongkan karena tanggal target belum diisi.');
+    }
+
+    const scheduleRepeat = hasScheduleWithoutDeadline ? 'none' : rawRepeat;
+    const scheduleTimeWib = hasScheduleWithoutDeadline ? null : parsedTimeWib;
+    const scheduleReminder = hasScheduleWithoutDeadline ? 'off' : rawReminder;
+    const scheduleUntil = hasScheduleWithoutDeadline ? null : parsedUntil;
 
     let archivedAt: string | null = null;
     if (typeof meta.activityDeletedAt === 'string' && meta.activityDeletedAt.trim()) {

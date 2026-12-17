@@ -301,8 +301,8 @@ export async function getCommandCenterOverview(
       { data: kpiTargets, error: tgtErr },
       { data: snapshots, error: snapErr },
       { data: radarArchives, error: radErr },
-      { data: prefRows },
-      { data: evidenceRows },
+      { data: prefRows, error: prefErr },
+      { data: evidenceRows, error: evErr },
     ] = await Promise.all([
       supabase
         .from('cc_programs')
@@ -368,7 +368,11 @@ export async function getCommandCenterOverview(
 
     let adminDirectory: CcAdminDirectoryData | null = null;
     if (isAdminManager) {
-      const [{ data: dirRegions }, { data: dirProfiles }, { data: dirPerms }] = await Promise.all([
+      const [
+        { data: dirRegions, error: dirRegErr },
+        { data: dirProfiles, error: dirProfErr },
+        { data: dirPerms, error: dirPermErr },
+      ] = await Promise.all([
         supabase
           .from('regions')
           .select('id, code, name')
@@ -389,6 +393,14 @@ export async function getCommandCenterOverview(
             'id, user_id, access_level, region_id, allow_area_scope, allow_buddy_scope, is_active, regions(code)',
           ),
       ]);
+
+      if (dirRegErr || dirProfErr || dirPermErr) {
+        console.error('[CommandCenter] Admin directory query failed:', {
+          regions: dirRegErr?.message,
+          profiles: dirProfErr?.message,
+          permissions: dirPermErr?.message,
+        });
+      }
 
       const permsByUser = new Map<string, CcAdminDirectoryUser['ccPermissions']>();
       for (const p of dirPerms ?? []) {
@@ -438,8 +450,44 @@ export async function getCommandCenterOverview(
       };
     }
 
-    if (progErr || defErr || obsErr || tgtErr || snapErr || radErr) {
-      return { data: null, error: 'Gagal memuat data Command Center.' };
+    if (prefErr || evErr) {
+      console.error('[CommandCenter] Secondary query failed:', {
+        preferences: prefErr?.message,
+        evidence: evErr?.message,
+      });
+    }
+
+    const coreErrors = [
+      ['cc_programs', progErr],
+      ['cc_kpi_definitions', defErr],
+      ['cc_kpi_observations', obsErr],
+      ['cc_kpi_targets', tgtErr],
+      ['cc_kpi_snapshots', snapErr],
+      ['cc_radar_archives', radErr],
+    ].filter((entry): entry is [string, NonNullable<typeof progErr>] => Boolean(entry[1]));
+
+    if (coreErrors.length > 0) {
+      console.error(
+        '[CommandCenter] Core overview query failed:',
+        coreErrors.map(([table, err]) => ({
+          table,
+          code: err.code,
+          message: err.message,
+        })),
+      );
+      const isMissingSchema = coreErrors.some(
+        ([, err]) =>
+          err.code === 'PGRST205' ||
+          err.code === '42P01' ||
+          err.message.includes('schema cache') ||
+          err.message.includes('does not exist'),
+      );
+      return {
+        data: null,
+        error: isMissingSchema
+          ? 'Skema database Command Center belum diterapkan pada Supabase yang aktif. Jalankan migrasi V3/V4 (202612170001_v3_command_center.sql dan 202612190001_v4_audit_hardening.sql) lalu muat ulang halaman.'
+          : 'Gagal memuat data Command Center.',
+      };
     }
 
     const mappedPrograms = (programRows ?? []).map(mapRawProgram);

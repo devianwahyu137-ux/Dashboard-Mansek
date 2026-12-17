@@ -57,7 +57,19 @@ export async function getReportingData(rawFilters: ReportingFilters) {
     return { error: 'Akses laporan memerlukan peran Administrator atau Management.', data: null };
   }
 
-  const parsed = filterSchema.safeParse(rawFilters);
+  const cleanOpt = (value: string | undefined) => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  };
+  const parsed = filterSchema.safeParse({
+    campaignId: cleanOpt(rawFilters.campaignId),
+    regionId: cleanOpt(rawFilters.regionId),
+    categoryId: cleanOpt(rawFilters.categoryId),
+    status: cleanOpt(rawFilters.status),
+    dateFrom: cleanOpt(rawFilters.dateFrom),
+    dateTo: cleanOpt(rawFilters.dateTo),
+    page: rawFilters.page,
+  });
   if (!parsed.success) {
     return { error: 'Filter laporan tidak valid.', data: null };
   }

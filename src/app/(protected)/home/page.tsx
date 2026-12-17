@@ -28,7 +28,12 @@ import { StateBanner } from '@/components/ui/state-banner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { requireSessionUser } from '@/features/auth/server';
 import { getUnifiedHomeSummary } from '@/features/home/server';
-import { ROLE_LABELS, resolveModuleAccess, resolveV3LandingRoute } from '@/lib/auth/rbac';
+import {
+  getUniqueRoleCodes,
+  ROLE_LABELS,
+  resolveModuleAccess,
+  resolveV3LandingRoute,
+} from '@/lib/auth/rbac';
 import { formatAuditActionLabel } from '@/lib/presentation/labels';
 import { formatJakartaDateTime } from '@/lib/time/jakarta';
 import { formatPoints } from '@/lib/utils';
@@ -38,15 +43,17 @@ export const dynamic = 'force-dynamic';
 export default async function UnifiedHomePage() {
   const user = await requireSessionUser();
   const access = resolveModuleAccess(user);
-  const summary = await getUnifiedHomeSummary(user);
-  const { roles, commandCenter, employee, governance, admin, management } = summary;
+  const userRoles = getUniqueRoleCodes(user);
   const hasPengelolaAccess =
     access.isMultiModule ||
-    roles.some((r) => r === 'ADMIN' || r === 'REVIEWER' || r === 'MANAGEMENT');
+    userRoles.some((r) => r === 'ADMIN' || r === 'REVIEWER' || r === 'MANAGEMENT');
 
   if (!hasPengelolaAccess) {
     redirect(resolveV3LandingRoute(user));
   }
+
+  const summary = await getUnifiedHomeSummary(user);
+  const { roles, commandCenter, employee, governance, admin, management } = summary;
 
   const { isLocalTeamBannerAvailable } = await import('@/lib/assets/team-banner');
   const hasTeamBanner = isLocalTeamBannerAvailable();

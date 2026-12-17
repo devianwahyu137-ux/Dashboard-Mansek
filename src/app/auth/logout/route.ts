@@ -7,14 +7,16 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 export async function POST(request: Request) {
   const origin = request.headers.get('origin');
   const host = request.headers.get('host');
+  const forwardedHostHeader = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || null;
   const secFetchSite = request.headers.get('sec-fetch-site');
   if (secFetchSite === 'cross-site') {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   }
-  if (origin && host) {
+  if (origin && (host || forwardedHostHeader)) {
     try {
       const originHost = new URL(origin).host;
-      if (originHost !== host) {
+      const validOriginHosts = new Set([host, forwardedHostHeader].filter(Boolean));
+      if (!validOriginHosts.has(originHost)) {
         return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
       }
     } catch {

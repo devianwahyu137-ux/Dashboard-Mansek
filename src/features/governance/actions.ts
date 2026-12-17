@@ -569,6 +569,7 @@ export async function createPointRuleVersionAction(
         'threshold',
         'milestone',
         'authorized_bonus',
+        'authorized_penalty',
       ]),
       roundingMode: z.enum(['nearest_integer', 'floor', 'ceiling']),
       basePoints: z.coerce.number().int().min(0).max(PG_INT4_MAX, 'Poin melebihi batas sistem.'),

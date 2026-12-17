@@ -31,7 +31,7 @@ import type {
 import { CC_SCOPE_META, KpiMetricTile } from '@/features/command-center/components/cc-shared';
 import type { CcRegionCode } from '@/features/command-center/contracts';
 import type { CommandCenterSnapshotRow } from '@/features/command-center/server';
-import { formatJakartaDateTime, toJakartaDateInputValue } from '@/lib/time/jakarta';
+import { formatJakartaDateTime } from '@/lib/time/jakarta';
 import { cn } from '@/lib/utils';
 
 interface QuickKpiDialogState {
@@ -227,6 +227,7 @@ interface PerformanceTabProps {
   kpis: readonly ComputedKpiCard[];
   scorecard: ExecutiveScorecardSummary;
   snapshots: readonly CommandCenterSnapshotRow[];
+  todayIso: string;
   editableKpiRegionIds: readonly string[];
   canEditTargets: boolean;
   isManagementOnly: boolean;
@@ -236,10 +237,17 @@ interface PerformanceTabProps {
   onConflict: (message: string) => void;
 }
 
+const FIXED_REGION_COLUMNS: readonly CcRegionCode[] = [
+  'JABAR_JUARA',
+  'JATENG_DIY',
+  'KALIMANTAN',
+];
+
 export function PerformanceTab({
   kpis,
   scorecard,
   snapshots,
+  todayIso,
   editableKpiRegionIds,
   canEditTargets,
   isManagementOnly,
@@ -255,7 +263,7 @@ export function PerformanceTab({
   const [targetRegion, setTargetRegion] = useState<CcRegionCode>('JABAR_JUARA');
   const [targetValueInput, setTargetValueInput] = useState('25');
 
-  const currentMonth = toJakartaDateInputValue(new Date()).slice(0, 7);
+  const currentMonth = todayIso.slice(0, 7);
   const [snapMonth, setSnapMonth] = useState(currentMonth);
   const [snapMode, setSnapMode] = useState<'manual' | 'ho_sync'>('manual');
   const [snapNote, setSnapNote] = useState('');
@@ -419,7 +427,18 @@ export function PerformanceTab({
                         ? 'Total Aktual / Total Target × 100%'
                         : 'Rata-rata 3 wilayah'}
                     </td>
-                    {kpi.regions.map((reg) => {
+                    {FIXED_REGION_COLUMNS.map((regionCode) => {
+                      const reg = kpi.regions.find((r) => r.regionCode === regionCode);
+                      if (!reg) {
+                        return (
+                          <td
+                            key={regionCode}
+                            className="px-3 py-2.5 align-middle text-muted-foreground"
+                          >
+                            —
+                          </td>
+                        );
+                      }
                       const canEdit =
                         canWriteOperational &&
                         !isManagementOnly &&

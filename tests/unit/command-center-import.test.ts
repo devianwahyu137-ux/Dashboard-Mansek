@@ -92,4 +92,31 @@ describe('Validated Legacy Command Center JSON Import', () => {
     expect(res.rows[0]?.action).toBe('error');
     expect(res.rows[1]?.errors.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('ignores malformed 36-char UUIDs and clears schedule fields when deadlineDate is missing', () => {
+    const batch = {
+      schema: 'area3-collab-pilot-v1',
+      outbox: [],
+      rows: [
+        [
+          'Program Tanpa Tanggal Target',
+          [0, 0, 0, null, null],
+          'Belum tercantum',
+          'Catatan',
+          'Aksi',
+          'hnw',
+          {
+            _collabId: '------------------------------------',
+            schedule: { repeat: 'weekly', time: '09:00', reminder: '1' },
+          },
+        ],
+      ],
+    };
+    const preview = previewLegacyCommandCenterImport(batch, []);
+    expect(preview.ok).toBe(true);
+    expect(preview.readyToCommitItems[0]?.externalCollabId).toBeNull();
+    expect(preview.readyToCommitItems[0]?.scheduleRepeat).toBe('none');
+    expect(preview.readyToCommitItems[0]?.scheduleTimeWib).toBeNull();
+    expect(preview.readyToCommitItems[0]?.scheduleReminder).toBe('off');
+  });
 });

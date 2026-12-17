@@ -84,4 +84,4 @@ _(Untuk kebutuhan audit lanjutan di lingkungan lokal tersedia pula akun pembandi
 
 > **Catatan Teknis Terpisah:** Petunjuk instalasi, variabel lingkungan, reset database, backup/rollback, serta langkah rilis cloud tersimpan terpisah pada [`docs/v3/HANDOVER.md`](file:///Users/devianwahyu/Dashboard%20Mansek/docs/v3/HANDOVER.md).
 >
-> **Panduan Visual PDF Beranotasi (Lokal):** Dokumen ringkas 6 halaman dengan tangkapan layar aktual dan panah navigasi bernomor tersimpan lokal pada `docs/v3/AREA3_V4_Mentor_Guide.pdf` (diabaikan dari Git/cloud melalui `.gitignore` demi menjaga isolasi foto tim lokal).
+> **Panduan Visual PDF Lengkap & Beranotasi (Lokal):** Dokumen komprehensif 23 halaman berisi alur kerja end-to-end, instruksi langkah demi langkah seluruh peran (Karyawan, PIC/Reviewer, Admin, Manajemen, Mentor), serta tangkapan layar web beranotasi tersimpan lokal pada `docs/v3/AREA3_V4_Mentor_Guide.pdf` (diabaikan dari Git/cloud melalui `.gitignore` demi menjaga isolasi foto tim lokal).

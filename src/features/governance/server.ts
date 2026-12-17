@@ -299,9 +299,6 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
   const searchQuery = opts.q?.trim().toLowerCase() ?? '';
 
   const supabase = await createSupabaseServerClient();
-  const activityJoin = opts.categoryId
-    ? 'activities!inner(name,category_id,categories(name))'
-    : 'activities(name,category_id,categories(name))';
 
   const statusFilter: readonly string[] =
     statusGroup === 'revision'
@@ -312,19 +309,26 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
           ? ['submitted', 'under_review', 'revision_requested', 'approved', 'rejected']
           : ['submitted', 'under_review'];
 
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const safeRegionId = opts.regionId && uuidRe.test(opts.regionId) ? opts.regionId : undefined;
+  const safeCampaignId =
+    opts.campaignId && uuidRe.test(opts.campaignId) ? opts.campaignId : undefined;
+  const safeCategoryId =
+    opts.categoryId && uuidRe.test(opts.categoryId) ? opts.categoryId : undefined;
+
   let query = supabase
     .from('submissions')
     .select(
-      `id,campaign_id,activity_id,user_id,region_id,team_id,title,description,occurred_at,declared_metric_value,claimed_points,awarded_points,status,submitted_at,reviewed_at,created_at,profiles(full_name,employee_code),${activityJoin},campaigns(title),regions(name)`,
+      `id,campaign_id,activity_id,user_id,region_id,team_id,title,description,occurred_at,declared_metric_value,claimed_points,awarded_points,status,submitted_at,reviewed_at,created_at,profiles(full_name,employee_code),${safeCategoryId ? 'activities!inner(name,category_id,categories(name))' : 'activities(name,category_id,categories(name))'},campaigns(title),regions(name)`,
     )
     .in('status', [...statusFilter])
     .neq('user_id', user.id)
     .order('submitted_at', { ascending: statusGroup === 'pending', nullsFirst: false })
     .limit(500);
 
-  if (opts.regionId) query = query.eq('region_id', opts.regionId);
-  if (opts.campaignId) query = query.eq('campaign_id', opts.campaignId);
-  if (opts.categoryId) query = query.eq('activities.category_id', opts.categoryId);
+  if (safeRegionId) query = query.eq('region_id', safeRegionId);
+  if (safeCampaignId) query = query.eq('campaign_id', safeCampaignId);
+  if (safeCategoryId) query = query.eq('activities.category_id', safeCategoryId);
 
   const [queueRes, countsRes, campaignsRes, regionsRes, categoriesRes] = await Promise.all([
     query,
@@ -516,8 +520,10 @@ export async function getParticipantManagementRows(arg?: string | ParticipantFil
       );
     }
   }
-  if (opts.regionId) query = query.eq('region_id', opts.regionId);
-  if (opts.status) query = query.eq('status', opts.status);
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const validStatuses = new Set(['invited', 'active', 'suspended', 'deactivated']);
+  if (opts.regionId && uuidRe.test(opts.regionId)) query = query.eq('region_id', opts.regionId);
+  if (opts.status && validStatuses.has(opts.status)) query = query.eq('status', opts.status);
 
   const [
     profilesRes,
@@ -636,7 +642,12 @@ export async function getAdminAuditRows(options?: {
       .eq('status', 'active')
       .order('full_name')
       .limit(500),
-    supabase.from('categories').select('id,name').eq('is_active', true).order('display_order'),
+    supabase
+      .from('categories')
+      .select('id,name')
+      .eq('is_active', true)
+      .eq('is_submittable', true)
+      .order('display_order'),
   ]);
 
   const allAudit = audit.data ?? [];

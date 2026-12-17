@@ -17,7 +17,7 @@ import {
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import { useState, useTransition } from 'react';
+import { useState, useSyncExternalStore, useTransition } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -172,8 +172,19 @@ export function ToolsSettingsTab({
   const [isPending, startTransition] = useTransition();
 
   const [presetName, setPresetName] = useState('');
-  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(() =>
-    typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false,
+  const isDarkTheme = useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof document === 'undefined') return () => {};
+      const observer = new MutationObserver(onStoreChange);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+      return () => observer.disconnect();
+    },
+    () =>
+      typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
+    () => false,
   );
 
   // Admin Legacy JSON Import state
@@ -197,7 +208,6 @@ export function ToolsSettingsTab({
     } catch {
       // Ignore storage failures in restricted contexts.
     }
-    setIsDarkTheme(nextDark);
     pushToast({
       title: `Tema beralih ke ${nextDark ? 'Mode Gelap' : 'Mode Terang'}`,
       tone: 'info',

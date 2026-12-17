@@ -36,18 +36,27 @@ import { cn, formatPoints } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
+function isSubmissionWindowOpen(campaign: CampaignRow, nowMs: number): boolean {
+  if (campaign.status !== 'active') return false;
+  const startMs = new Date(campaign.starts_at).getTime();
+  const deadlineMs = new Date(campaign.submission_deadline_at).getTime();
+  return Number.isFinite(startMs) && Number.isFinite(deadlineMs) && nowMs >= startMs && nowMs <= deadlineMs;
+}
+
 function CampaignArchiveGrid({
   campaigns,
   userRegionId,
   enrolledIds,
   excludedIds,
   locale,
+  nowMs,
 }: {
   campaigns: readonly CampaignRow[];
   userRegionId: string | null;
   enrolledIds: readonly string[];
   excludedIds: readonly string[];
   locale: 'id-ID' | 'en-US';
+  nowMs: number;
 }) {
   const gridColsClass =
     campaigns.length === 1
@@ -115,7 +124,7 @@ function CampaignArchiveGrid({
                 >
                   Lihat Aturan
                 </Link>
-                {campaign.status === 'active' && eligible ? (
+                {isSubmissionWindowOpen(campaign, nowMs) && eligible ? (
                   <Link
                     href={`/employee/submissions/new?campaign=${campaign.id}`}
                     className={buttonVariants({ className: 'flex-1' })}
@@ -175,6 +184,9 @@ export default async function CampaignsPage() {
     campaignId: featuredCampaign?.id,
   });
 
+  const isFeaturedSubmittable = Boolean(
+    featuredCampaign && isSubmissionWindowOpen(featuredCampaign, nowMs) && isFeaturedEligible,
+  );
   const isSingleFeaturedActive =
     activeRunning.length === 1 && upcoming.length === 0 && featuredCampaign;
 
@@ -186,7 +198,7 @@ export default async function CampaignsPage() {
         title="Kompetisi AREA 3"
         description="Jelajahi program berjalan, kategori pencapaian yang tersedia, ketentuan kepesertaan, serta target reward aktif."
         actions={
-          !isSingleFeaturedActive && featuredCampaign?.status === 'active' && isFeaturedEligible ? (
+          !isSingleFeaturedActive && isFeaturedSubmittable && featuredCampaign ? (
             <Link
               href={`/employee/submissions/new?campaign=${featuredCampaign.id}`}
               className={buttonVariants({ size: 'lg' })}
@@ -278,7 +290,7 @@ export default async function CampaignsPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
-                    {isFeaturedEligible ? (
+                    {isFeaturedSubmittable ? (
                       <Link
                         href={`/employee/submissions/new?campaign=${featuredCampaign.id}`}
                         className={buttonVariants({ size: 'default' })}
@@ -379,6 +391,7 @@ export default async function CampaignsPage() {
                     enrolledIds={catalog.enrolledCampaignIds}
                     excludedIds={catalog.excludedCampaignIds}
                     locale={user.preferredLocale}
+                    nowMs={nowMs}
                   />
                 ) : (
                   <StateBanner
@@ -400,6 +413,7 @@ export default async function CampaignsPage() {
                     enrolledIds={catalog.enrolledCampaignIds}
                     excludedIds={catalog.excludedCampaignIds}
                     locale={user.preferredLocale}
+                    nowMs={nowMs}
                   />
                 </section>
               ) : null}
@@ -418,6 +432,7 @@ export default async function CampaignsPage() {
                 enrolledIds={catalog.enrolledCampaignIds}
                 excludedIds={catalog.excludedCampaignIds}
                 locale={user.preferredLocale}
+                nowMs={nowMs}
               />
             </section>
           ) : null}

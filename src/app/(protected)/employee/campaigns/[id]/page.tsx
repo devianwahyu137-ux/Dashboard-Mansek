@@ -50,6 +50,15 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     enrolledCampaignIds: catalog.enrolledCampaignIds,
     excludedCampaignIds: catalog.excludedCampaignIds,
   });
+  const startMs = new Date(campaign.starts_at).getTime();
+  const deadlineMs = new Date(campaign.submission_deadline_at).getTime();
+  const canSubmitNow =
+    campaign.status === 'active' &&
+    eligible &&
+    Number.isFinite(startMs) &&
+    Number.isFinite(deadlineMs) &&
+    catalog.serverNowMs >= startMs &&
+    catalog.serverNowMs <= deadlineMs;
   const campaignRewards = catalog.rewards.filter(
     (reward) => !reward.campaign_id || reward.campaign_id === campaign.id,
   );
@@ -74,7 +83,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
               : 'default'
         }
         actions={
-          campaign.status === 'active' && eligible ? (
+          canSubmitNow ? (
             <Link
               href={`/employee/submissions/new?campaign=${campaign.id}`}
               className={buttonVariants({ size: 'lg' })}
@@ -149,7 +158,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                           <span className="text-xs text-muted-foreground">
                             {rule ? rule.rule_name : 'Menunggu konfigurasi aturan poin'}
                           </span>
-                          {campaign.status === 'active' && eligible && category ? (
+                          {canSubmitNow && category ? (
                             <Link
                               href={`/employee/submissions/new?campaign=${campaign.id}&category=${category.id}`}
                               className={buttonVariants({ variant: 'outline', size: 'sm' })}

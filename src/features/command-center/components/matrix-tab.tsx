@@ -45,7 +45,6 @@ import {
   type CcProgramRecord,
 } from '@/features/command-center/contracts';
 import type { CcScopeCode } from '@/lib/auth/rbac';
-import { formatJakartaDateOnly } from '@/lib/time/jakarta';
 import { cn } from '@/lib/utils';
 
 export type MatrixSortField = 'priority' | 'progress_desc' | 'progress_asc' | 'title';
@@ -187,13 +186,22 @@ export function MatrixTab({
   const visibleScopes = filter.scope === 'all' ? CC_MATRIX_SCOPE_ORDER : ([filter.scope] as const);
 
   function moveDraftOrder(programId: string, delta: -1 | 1) {
+    const visibleIds = filteredPrograms.map((p) => p.id);
+    const visibleIdx = visibleIds.indexOf(programId);
+    const neighborVisibleIdx = visibleIdx + delta;
+    const neighborId =
+      visibleIdx !== -1 && neighborVisibleIdx >= 0 && neighborVisibleIdx < visibleIds.length
+        ? visibleIds[neighborVisibleIdx]
+        : null;
+    if (!neighborId) return;
+
     setDraftOrderIds((prev) => {
-      const index = prev.indexOf(programId);
-      const targetIndex = index + delta;
-      if (index === -1 || targetIndex < 0 || targetIndex >= prev.length) return prev;
+      const fromIndex = prev.indexOf(programId);
+      const toIndex = prev.indexOf(neighborId);
+      if (fromIndex === -1 || toIndex === -1) return prev;
       const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(targetIndex, 0, moved!);
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved!);
       return copy;
     });
   }
@@ -548,28 +556,6 @@ export function MatrixTab({
                                   {prog.deadlineLabel}
                                   {prog.picName ? ` · PIC: ${prog.picName}` : ''}
                                 </p>
-                              </div>
-
-                              {/* Concise Status Legend for Non-Technical Clarity */}
-                              <div
-                                aria-label="Legenda status matriks"
-                                className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-elevated/60 px-3 py-2 text-[11px]"
-                              >
-                                <span className="mr-1 font-semibold text-muted-foreground">
-                                  Status:
-                                </span>
-                                {(
-                                  [
-                                    'open',
-                                    'pending',
-                                    'revision',
-                                    'approved',
-                                    'legacy',
-                                    'na',
-                                  ] as const
-                                ).map((st) => (
-                                  <CcStatusPill key={st} status={st} compact />
-                                ))}
                               </div>
 
                               {reorderMode ? (
@@ -930,8 +916,7 @@ export function MatrixTab({
 
           {isArchivedView ? (
             <p className="text-[11px] text-muted-foreground">
-              Menampilkan arsip per tanggal diarsipkan dalam zona waktu Asia/Jakarta (
-              {formatJakartaDateOnly(new Date())}).
+              Menampilkan arsip per tanggal diarsipkan dalam zona waktu Asia/Jakarta (WIB).
               <Archive className="ml-1 inline h-3 w-3" aria-hidden="true" />
             </p>
           ) : null}

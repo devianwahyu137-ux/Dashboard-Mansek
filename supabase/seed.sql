@@ -1145,7 +1145,7 @@ INSERT INTO public.cc_radar_archives (
   id, archive_key, program_id, item_title, agenda_date, archive_kind, reason, archived_by, archived_at
 ) VALUES (
   'a6000000-0000-4000-8000-000000000001',
-  'event|2026-11-20|Workshop Edukasi Q3 (Historis Demo)',
+  'event|2026-11-20|a3000000-0000-4000-8000-000000000011',
   'a3000000-0000-4000-8000-000000000011',
   'Workshop Edukasi Q3 (Historis Demo)',
   '2026-11-20',

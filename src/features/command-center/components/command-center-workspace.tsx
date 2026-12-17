@@ -190,6 +190,35 @@ export function CommandCenterWorkspace({
         ...(config.matrixFilter as Partial<MatrixFilterState>),
       }));
       setActiveTab('kegiatan');
+    } else if (
+      typeof config.portfolio === 'string' ||
+      typeof config.statusFilter === 'string' ||
+      typeof config.status === 'string' ||
+      typeof config.scope === 'string' ||
+      typeof config.search === 'string' ||
+      typeof config.view === 'string'
+    ) {
+      setMatrixFilter((prev) => ({
+        ...prev,
+        portfolio:
+          typeof config.portfolio === 'string'
+            ? (config.portfolio as MatrixFilterState['portfolio'])
+            : prev.portfolio,
+        status:
+          typeof config.statusFilter === 'string'
+            ? (config.statusFilter as MatrixStatusFilter)
+            : typeof config.status === 'string'
+              ? (config.status as MatrixStatusFilter)
+              : prev.status,
+        scope:
+          typeof config.scope === 'string'
+            ? (config.scope as MatrixFilterState['scope'])
+            : prev.scope,
+        search: typeof config.search === 'string' ? config.search : prev.search,
+        view:
+          config.view === 'archived' || config.view === 'active' ? config.view : prev.view,
+      }));
+      setActiveTab('kegiatan');
     }
     if (config.presentationMode === 'command' || config.presentationMode === 'standard') {
       togglePresentationMode(config.presentationMode);
@@ -612,6 +641,7 @@ export function CommandCenterWorkspace({
                 kpis={overview.kpis}
                 scorecard={overview.scorecard}
                 snapshots={overview.snapshots}
+                todayIso={overview.radar.todayIso}
                 editableKpiRegionIds={capabilities.editableKpiRegionIds}
                 canEditTargets={capabilities.canEditTargets}
                 isManagementOnly={capabilities.isManagementOnly}

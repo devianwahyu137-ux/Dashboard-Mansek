@@ -442,15 +442,43 @@ export async function getLeaderboardData(options?: {
     };
   }
 
-  // Fallback to leaderboard_snapshots if live RPC is unavailable on an un-migrated preview DB
+  // Fallback to latest leaderboard_snapshots batch if live RPC is unavailable
+  const {
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+
+  let latestKeyQuery = supabase
+    .from('leaderboard_snapshots')
+    .select('snapshot_key')
+    .eq('scope_type', scopeType)
+    .order('snapshot_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  if (safeCampaignId) latestKeyQuery = latestKeyQuery.eq('campaign_id', safeCampaignId);
+  if (effectiveRegionId) latestKeyQuery = latestKeyQuery.eq('region_id', effectiveRegionId);
+  if (safeCategoryId) latestKeyQuery = latestKeyQuery.eq('category_id', safeCategoryId);
+
+  const latestKeyResult = await latestKeyQuery.maybeSingle<{ snapshot_key: string }>();
+  const latestSnapshotKey = latestKeyResult.data?.snapshot_key ?? null;
+
+  if (!latestSnapshotKey) {
+    return {
+      entries: [],
+      categories: catResult.data ?? [],
+      regions: regionResult.data ?? [],
+      source: 'snapshot',
+      error: 'Peringkat klasemen belum dapat dimuat.',
+    };
+  }
+
   let snapshotQuery = supabase
     .from('leaderboard_snapshots')
     .select(
       'rank_position, user_id, total_points, approved_submission_count, region_id, profiles(full_name, employee_code), regions(name)',
     )
     .eq('scope_type', scopeType)
-    .order('snapshot_at', { ascending: false })
-    .order('created_at', { ascending: false })
+    .eq('snapshot_key', latestSnapshotKey)
     .order('rank_position', { ascending: true })
     .limit(100);
 
@@ -471,7 +499,7 @@ export async function getLeaderboardData(options?: {
       region_name: reg?.name ?? 'Area 3',
       total_points: row.total_points,
       approved_submission_count: row.approved_submission_count,
-      is_current_user: false,
+      is_current_user: Boolean(authUser && row.user_id === authUser.id),
     };
   });
 
@@ -480,8 +508,7 @@ export async function getLeaderboardData(options?: {
     categories: catResult.data ?? [],
     regions: regionResult.data ?? [],
     source: 'snapshot',
-    error:
-      snapshotResult.error || rpcResult.error ? 'Peringkat klasemen belum dapat dimuat.' : null,
+    error: snapshotResult.error ? 'Peringkat klasemen belum dapat dimuat.' : null,
   };
 }
 

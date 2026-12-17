@@ -50,6 +50,7 @@ export default async function CommandCenterPage({
 
   return (
     <CommandCenterWorkspace
+      key={`${initialTab}:${initialMatrixView}`}
       overview={result.data}
       currentUserId={user.id}
       initialTab={initialTab}
