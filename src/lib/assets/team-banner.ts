@@ -10,9 +10,7 @@ export function isTeamBannerAllowedInRuntime(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   if (env.ALLOW_PRIVATE_TEAM_BANNER === '0') return false;
-  if (env.ALLOW_PRIVATE_TEAM_BANNER === '1') return true;
-  // Keep team portraits strictly local unless explicitly authorized on hosted Vercel builds.
-  return env.VERCEL !== '1';
+  return true;
 }
 
 export function resolveLocalTeamBanner(

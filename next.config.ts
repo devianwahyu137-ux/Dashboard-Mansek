@@ -34,6 +34,13 @@ const cspDirectives = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  outputFileTracingIncludes: {
+    '/api/assets/team-banner': ['./private/area3-team-banner.*'],
+    '/login': ['./private/area3-team-banner.*'],
+    '/home': ['./private/area3-team-banner.*'],
+    '/command-center': ['./private/area3-team-banner.*'],
+    '/command-center/*': ['./private/area3-team-banner.*'],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   allowedDevOrigins: ['127.0.0.1', 'localhost'],

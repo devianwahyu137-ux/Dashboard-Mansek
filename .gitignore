@@ -39,7 +39,8 @@ supabase/.branches
 supabase/.temp
 
 # Local-only private assets (must stay out of git/cloud until authorized)
-/private/
+/private/*
+!/private/area3-team-banner.png
 /area3-team-banner.webp
 /AREA3_COMMAND_CENTER_V1.00.html
 /docs/v3/*.pdf

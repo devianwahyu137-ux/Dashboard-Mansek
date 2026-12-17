@@ -269,7 +269,7 @@ INSERT INTO public.point_rules (
     true,
     '40000000-0000-4000-8000-000000000001'
   )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 7. Synthetic Submissions, Reviews & Ledger Transactions
@@ -553,7 +553,7 @@ INSERT INTO public.point_ledger (
     'seed-ledger-jateng-002-rev',
     '40000000-0000-4000-8000-000000000001'
   )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 8. Synthetic Rewards, Notifications, Leaderboard Snapshots & Audit Log
@@ -574,7 +574,7 @@ INSERT INTO public.rewards (
     true,
     '40000000-0000-4000-8000-000000000001'
   )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO public.reward_awards (
   id, reward_id, campaign_id, user_id, region_id, status, awarded_by, notes, idempotency_key
@@ -695,7 +695,7 @@ INSERT INTO public.cc_portfolios (id, code, name, description, display_order, is
   ('a2000000-0000-4000-8000-000000000004', 'strategic', 'Strategic Issues', 'Agenda strategis lintas wilayah Area 3 (Demo).', 4, true),
   ('a2000000-0000-4000-8000-000000000005', 'eskalasi', 'Form Eskalasi', 'Pelacakan tindak lanjut tiket eskalasi regional (Demo).', 5, true),
   ('a2000000-0000-4000-8000-000000000006', 'pipeline', 'Potensi FU Pipeline/Akuisisi', 'Monitoring tindak lanjut pipeline akuisisi regional (Demo).', 6, true)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO public.cc_programs (
   id, portfolio_id, import_key, title, original_title, deadline_label, deadline_date,
@@ -992,7 +992,7 @@ INSERT INTO public.cc_programs (
     '40000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000001'
   )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- 5 scopes per seeded program
 INSERT INTO public.cc_program_scopes (
@@ -1091,7 +1091,8 @@ INSERT INTO public.cc_kpi_definitions (
   ('a4000000-0000-4000-8000-000000000002', 'mass_to_pareto', 'Mass to Pareto', 'a3000000-0000-4000-8000-000000000001', 'percent', 'unweighted_mean', NULL, 2, true),
   ('a4000000-0000-4000-8000-000000000003', 'dormant_activation', 'Dormant Activation', 'a3000000-0000-4000-8000-000000000004', 'percent', 'unweighted_mean', NULL, 3, true),
   ('a4000000-0000-4000-8000-000000000004', 'daytrade', 'DayTrade', 'a3000000-0000-4000-8000-000000000005', 'percent', 'unweighted_mean', NULL, 4, true)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+SET program_id = COALESCE(public.cc_kpi_definitions.program_id, EXCLUDED.program_id);
 
 -- Default monthly target = 5 per region for Pre Eligible Margin
 INSERT INTO public.cc_kpi_targets (kpi_id, region_id, target_value, updated_by) VALUES
@@ -1154,7 +1155,7 @@ INSERT INTO public.cc_radar_archives (
   '40000000-0000-4000-8000-000000000001',
   '2026-12-01T08:00:00Z'
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO public.cc_evidence_references (
   id, program_id, scope_code, evidence_kind, reference_label, reference_note, source_type, created_by
@@ -1180,6 +1181,6 @@ INSERT INTO public.user_workspace_preferences (
   '{"portfolio":"hnw","statusFilter":"open"}'::jsonb,
   true
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 COMMIT;

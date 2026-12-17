@@ -360,7 +360,7 @@ export async function resubmitRevisionAction(
     return { ok: false, error: 'Tanggal pencapaian tidak valid.' };
   }
 
-  const { data: submission } = await supabase
+  const { data: submission, error: lookupError } = await supabase
     .from('submissions')
     .select(
       'id, status, user_id, point_rule_id, campaigns(starts_at, ends_at), activities(requires_attachment, categories(code, name)), point_rules(base_points, max_points, scoring_mode, rule_type, rounding_mode, max_claim_quantity, rule_config)',
@@ -368,6 +368,13 @@ export async function resubmitRevisionAction(
     .eq('id', submissionId.data)
     .eq('user_id', user.id)
     .maybeSingle();
+
+  if (lookupError) {
+    return {
+      ok: false,
+      error: 'Gagal memeriksa status pengajuan saat ini.',
+    };
+  }
 
   if (!submission || submission.status !== 'revision_requested') {
     return {

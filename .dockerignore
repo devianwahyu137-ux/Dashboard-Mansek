@@ -7,7 +7,8 @@ playwright-report
 test-results
 .env
 .env*.local
-private
+private/*
+!private/area3-team-banner.png
 area3-team-banner.webp
 docs/v3/*.pdf
 supabase/.temp

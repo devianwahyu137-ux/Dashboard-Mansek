@@ -81,6 +81,7 @@ export async function getAdminCampaigns() {
     categoriesRes.error ||
     activitiesRes.error ||
     rulesRes.error ||
+    profilesRes.error ||
     enrollmentsRes.error,
   );
   return {
@@ -257,8 +258,13 @@ export async function getAdminMetrics() {
       submissions.error ||
       ledger.error ||
       participants.error ||
+      profilesRes.error ||
       rewards.error ||
-      audit.error
+      rewardAwards.error ||
+      audit.error ||
+      regions.error ||
+      categories.error ||
+      queuePreviewRes.error
         ? 'Ringkasan admin belum dapat dimuat lengkap.'
         : null,
   };
@@ -417,7 +423,14 @@ export async function getReviewerQueue(arg1?: string | ReviewerQueueOptions, arg
     counts,
     page: safePage,
     totalPages,
-    error: queueRes.error ? 'Antrean pengajuan belum dapat dimuat.' : null,
+    error:
+      queueRes.error ||
+      countsRes.error ||
+      campaignsRes.error ||
+      regionsRes.error ||
+      categoriesRes.error
+        ? 'Antrean pengajuan belum dapat dimuat.'
+        : null,
   };
 }
 
@@ -582,7 +595,16 @@ export async function getParticipantManagementRows(arg?: string | ParticipantFil
     totalCount,
     page: safePage,
     totalPages,
-    error: profilesRes.error ? 'Daftar peserta belum dapat dimuat.' : null,
+    error:
+      profilesRes.error ||
+      allActiveProfilesRes.error ||
+      regionsRes.error ||
+      teamsRes.error ||
+      rolesRes.error ||
+      campaignsRes.error ||
+      enrollmentsRes.error
+        ? 'Daftar peserta belum dapat dimuat.'
+        : null,
   };
 }
 
@@ -672,7 +694,10 @@ export async function getAdminAuditRows(options?: {
     auditPage,
     totalAuditPages,
     totalLedgerPages,
-    error: audit.error || ledger.error ? 'Data audit atau catatan poin belum dapat dimuat.' : null,
+    error:
+      audit.error || ledger.error || campaigns.error || profiles.error || categories.error
+        ? 'Data audit atau catatan poin belum dapat dimuat.'
+        : null,
   };
 }
 

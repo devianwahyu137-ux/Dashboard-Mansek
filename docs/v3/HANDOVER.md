@@ -13,9 +13,9 @@
 - `src/features/command-center/` — Domain Modul 1: rumus KPI terpusat (`calculations.ts`), skema Zod & error konflik (`contracts.ts`), impor JSON tervalidasi (`import.ts`), server queries, Server Actions, dan komponen Standard/Command View.
 - `src/features/{employee,governance,submissions,reviews,reporting,campaigns,home}/` — Domain Modul 2, antrean Pengajuan, pengelolaan program/reward/peserta, dan Beranda Pengelola.
 - `src/lib/` — RBAC terpadu (`auth/rbac.ts`), navigasi adaptif dua portal (`navigation/config.ts`), utilitas waktu WIB (`time/jakarta.ts`), kontrol aset tim privat (`assets/team-banner.ts`), validasi env (`env.ts`), dan klien Supabase.
-- **Isolasi Aset Tim & File Internal:**
-  - `private/area3-team-banner.png` (`2048x399`), `AREA3_COMMAND_CENTER_V1.00.html`, `docs/v3/AREA3_V3_Mentor_Guide.pdf`, dan `.env.local` **dikecualikan dari Git & Docker** (`.gitignore`, `.dockerignore`).
-  - Pada environment Vercel (`VERCEL=1`), `isTeamBannerAllowedInRuntime` otomatis menonaktifkan penyajian foto lokal dan menggunakan ilustrasi vektor `RegionalTeamworkSvg` kecuali diizinkan eksplisit dengan `ALLOW_PRIVATE_TEAM_BANNER=1`.
+- **Isolasi Aset Internal & Foto Tim:**
+  - `AREA3_COMMAND_CENTER_V1.00.html`, `docs/v3/*.pdf`, dan `.env.local` **dikecualikan dari Git & Docker** (`.gitignore`, `.dockerignore`).
+  - `private/area3-team-banner.png` (`2048x399`) dibundel aman untuk demo terotorisasi (`outputFileTracingIncludes`) dan tetap dapat dimatikan seketika melalui `ALLOW_PRIVATE_TEAM_BANNER=0` agar jatuh kembali ke ilustrasi vektor `RegionalTeamworkSvg`.
 
 ---
 
@@ -40,10 +40,11 @@ Daftar template berada di [`.env.example`](file:///Users/devianwahyu/Dashboard%2
 
 ## 4. Urutan Migrasi, Backup, Reset Lokal & Rollback
 
-- **Urutan Migrasi Resmi (`12` berkas di `supabase/migrations/`):**
+- **Urutan Migrasi Resmi (`14` berkas di `supabase/migrations/`):**
   1. `202612140001` – `202612160002`: Skema dasar Gamification V1–V2.1 (`19` tabel, RLS, audit trigger, RPC ledger & snapshot).
   2. `202612170001_v3_command_center.sql`: Skema Command Center (`12` tabel `cc_*` & `user_workspace_preferences`, `8` RPC `CONFLICT_VERSION`-safe, nol pemicu ke `point_ledger`).
   3. `202612180001_v4_sprint01_reconcile.sql`: Rekonsiliasi RPC `get_campaign_leaderboard` untuk mempertahankan saldo koreksi `<= 0` & jumlah persetujuan akurat tanpa baris `0 poin` palsu.
+  4. `202612190001_v4_audit_hardening.sql` & `202612190002_v4_demo_seed_sync.sql`: Penguatan RLS/RBAC/concurrency Command Center, seeding referensi kanonik (`cc_portfolios`, `cc_kpi_definitions`), dan sinkronisasi idempoten data demo Command Center pada database demo.
 - **Reset Demo Lokal (Hanya `127.0.0.1`):**
   ```bash
   npx supabase start
